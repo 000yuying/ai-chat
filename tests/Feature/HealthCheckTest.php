@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Concerns\RefreshDatabaseForOwner;
 use Tests\TestCase;
 
 class HealthCheckTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabaseForOwner;
 
     public function test_health_endpoint_returns_ok(): void
     {
