@@ -5,7 +5,7 @@
 ## 📌 當前狀態 (Current State)
 - **階段**：架構設計與開發準備 (Architectural Design Finished)
 - **最新里程碑**：完成五份核心技術規格 (specs)、開發規範 (ai mandates) 與多 Agent 協作結構。
-- **實作現況 vs 願景**：目前 repo 為 Node.js/TypeScript MCP Google Docs 伺服器（`src/`）；`docs/specs/` 描述的 Laravel/PHP 框架為**目標願景**,尚未開始實作。
+- **實作現況**：已收斂為 Laravel 13 框架（移除 pivot 前的 Node MCP 遺留）。
 
 ## 🧠 核心技術決策 (Key Decisions)
 > 完整背景與取捨見各 ADR。
