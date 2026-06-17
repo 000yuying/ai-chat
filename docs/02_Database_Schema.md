@@ -1,0 +1,28 @@
+# 資料庫架構設計 (Database Schema)
+
+## 1. 核心設計原則
+*   **ID 類型:** 全面採用 `UUIDv7` (PostgreSQL 18 原生支援)。
+*   **多租戶隔離:** 透過 `project_id` 與關聯表實現邏輯隔離。
+
+---
+
+## 2. 核心表結構
+
+### `projects` (專案配置)
+儲存個別 AI 專案（旅遊、健康等）的憲法、拒絕語氣與安全配置。
+
+### `documents` & `document_chunks` (RAG 知識庫)
+*   支援多個專案共享同一份文件。
+*   使用 `vector(1536)` 存儲 Embedding 並建立 HNSW 索引。
+
+### `project_document` (多對多權限)
+*   包含 `priority` 欄位，定義文件在特定專案中的權重（專案專屬資料 > 通用資料）。
+
+### `conversations` & `messages` (對話紀錄)
+*   `conversations` 儲存 `context_summary` (對話摘要)。
+*   `messages` 記錄 `max_retrieval_score` (檢索信心分數) 與 `usage` (Token 計費)。
+
+---
+
+## 3. 全局配置 (Global Settings)
+*   `global_redlines`: 存儲於 Redis 中的正則表達式列表，用於 Middleware 立即攔截。
