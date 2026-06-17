@@ -9,21 +9,19 @@
 *   **Backend:** Laravel 13 (Native UUIDv7, Async I/O)
 *   **Runtime:** PHP 8.5 (Pipe Operator `|>`, `#[NoDiscard]`)
 *   **Database:** PostgreSQL 18 (pgvector HNSW Index, RLS 隔離)
-*   **Queue:** Laravel Horizon + Redis
 
-## ✨ 關鍵特性
-*   **多租戶 RAG 隔離**：支援跨專案知識共享與權限物理隔離。
-*   **三層安全防禦**：全局紅線攔截、意圖預檢守衛、身分定著指令。
-*   **Token 成本保護**：自動化對話摘要壓縮 (Context Pruning) 與精確計費熔斷。
-*   **三段式回覆體驗**：根據檢索信心分數自動切換 AI 語氣，提升品牌信任度。
+## 📂 專案文檔結構
 
-## 📂 專案文檔
-詳細的架構設計與實作規範請參閱 `docs/` 目錄：
-*   [01. 架構總覽](./docs/01_Architecture_Overview.md) - 多租戶核心設計。
-*   [02. 資料庫設計](./docs/02_Database_Schema.md) - PG 18 UUIDv7 與向量表結構。
-*   [03. 提示詞安全](./docs/03_AI_Prompt_Safety.md) - 注入防禦與 Token 限縮。
-*   [04. RAG 實作細節](./docs/04_RAG_Implementation.md) - PHP 8.5 處理管道。
-*   [05. 資安加固](./docs/05_Security_Hardening.md) - AI 特有漏洞防護。
+### 🤖 AI 指令與規範 (`docs/ai/`)
+*   [00. 核心規範](./docs/ai/00_core_mandates.md) - 開發者與 AI 代理的行為準則。
+*   [01. 開發方法論](./docs/ai/01_methodology.md) - 如何擴展與維護本框架。
+
+### 📋 技術規格與設計 (`docs/specs/`)
+*   [00. 架構總覽](./docs/specs/00_Architecture_Overview.md) - 多租戶核心設計。
+*   [01. 資料庫設計](./docs/specs/01_Database_Schema.md) - PG 18 UUIDv7 與向量表結構。
+*   [02. 提示詞安全](./docs/specs/02_AI_Prompt_Safety.md) - 注入防禦與 Token 限縮。
+*   [03. RAG 實作細節](./docs/specs/03_RAG_Implementation.md) - PHP 8.5 處理管道。
+*   [04. 資安加固](./docs/specs/04_Security_Hardening.md) - AI 特有漏洞防護。
 
 ## 🚀 快速開始
 *(本專案目前處於架構開發階段，具體實作程式碼將於近期更新)*
