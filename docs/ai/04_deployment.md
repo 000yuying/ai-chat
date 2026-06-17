@@ -93,6 +93,19 @@ git push origin main
 
 Docker image:`{DOCKERHUB_USERNAME}/ai-chat:main-latest`
 
+### Release 策略(規劃,尚未啟用)
+
+> **現況決定**:設計階段多為文件 commit,現在發版意義不大,故**暫不啟用** `semantic-release`,避免版號噪音。待 Laravel 實作開始、有實際功能可發布時再加。
+
+啟用時的做法(本專案為 Node 專案,工具可原生運作):
+
+1. `package.json` 加入 devDeps:`semantic-release`、`@semantic-release/commit-analyzer`、`@semantic-release/release-notes-generator`、`@semantic-release/changelog`、`@semantic-release/git`。
+2. `package.json` 加 `"release"` 設定,plugins 依序:commit-analyzer → release-notes-generator → changelog(`CHANGELOG.md`)→ git(assets 至少含 `CHANGELOG.md`、`package.json`)→ github。
+3. 新增 `.github/workflows/release.yml`:`on: push: branches: [main]`,跑 `npx semantic-release`(需 `contents/issues/pull-requests: write` 權限與 `GITHUB_TOKEN`)。
+4. 若屆時已有 `composer.json`,改用 `semantic-release-multi-lang` 同步 bump `composer.json` + `VERSION`。
+
+> 前提:commit 須遵循 Conventional Commits(`feat`→minor、`fix`→patch、breaking→major),本專案已採用。
+
 ## 部署相關檔案(規劃)
 
 | 檔案 | 說明 |

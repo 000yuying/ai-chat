@@ -29,3 +29,4 @@
 |------|------|--------|
 | [2026-06-17](./2026-06-17-docs-structure-optimization.md) | 文件結構優化(多 Agent 入口、ADR、CONTRIBUTING) | Claude |
 | [2026-06-17](./2026-06-17-testing-deployment-docs.md) | 補上測試與部署文件(參考 line_menu_bot_backend) | Claude |
+| [2026-06-17](./2026-06-17-pr-template-and-release-strategy.md) | PR Template 與 Release 策略(暫緩 semantic-release) | Claude |
