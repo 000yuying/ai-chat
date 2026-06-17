@@ -11,7 +11,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(\App\Tenancy\ProjectContext::class, function ($app) {
+            return new \App\Tenancy\ProjectContext($app['db']->connection());
+        });
     }
 
     /**
