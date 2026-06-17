@@ -9,7 +9,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        $password = config('database.connections.pgsql.password');
+        $password = str_replace("'", "''", (string) config('database.connections.pgsql.password'));
 
         DB::unprepared(<<<SQL
             DO \$\$
@@ -28,11 +28,15 @@ return new class extends Migration
 
     public function down(): void
     {
-        DB::unprepared(<<<SQL
-            ALTER DEFAULT PRIVILEGES IN SCHEMA public
-                REVOKE SELECT, INSERT, UPDATE, DELETE ON TABLES FROM app_user;
-            REVOKE ALL ON ALL TABLES IN SCHEMA public FROM app_user;
-            REVOKE USAGE ON SCHEMA public FROM app_user;
+        DB::unprepared(<<<'SQL'
+            DO $$
+            BEGIN
+                IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'app_user') THEN
+                    DROP OWNED BY app_user;
+                    DROP ROLE app_user;
+                END IF;
+            END
+            $$;
         SQL);
     }
 };

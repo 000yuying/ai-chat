@@ -16,7 +16,7 @@ class TenantRoleTest extends TestCase
     {
         $this->assertSame('app_user', DB::connection()->getConfig('username'));
         $this->assertSame('app_user', DB::scalar('select current_user'));
-        $isSuper = DB::scalar("select usesuper from pg_user where usename = current_user");
+        $isSuper = DB::scalar('select usesuper from pg_user where usename = current_user');
         $this->assertFalse((bool) $isSuper, 'app_user must NOT be superuser, or RLS is bypassed');
     }
 
