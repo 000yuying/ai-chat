@@ -3,8 +3,8 @@
 > **本檔是低頻更新的「穩定快照」。** 每次任務的流水紀錄請**新增**至 [`progress/`](./progress/)（append-only,避免並發衝突）；不變的決策理由見 [`docs/decisions/`](../decisions/)。
 
 ## 📌 當前狀態 (Current State)
-- **階段**：架構設計與開發準備 (Architectural Design Finished)
-- **最新里程碑**：完成五份核心技術規格 (specs)、開發規範 (ai mandates) 與多 Agent 協作結構。
+- **階段**：環境地基完成,進入資料庫實作 (Environment Foundation Done)
+- **最新里程碑**：完成環境地基切片 —— Laravel 13 + Sail(PHP 8.5 / PG18+pgvector / Redis)可啟動、測試綠燈、工具鏈(Pint/Larastan)就緒。
 - **實作現況**：已收斂為 Laravel 13 框架（移除 pivot 前的 Node MCP 遺留）。
 
 ## 🧠 核心技術決策 (Key Decisions)
