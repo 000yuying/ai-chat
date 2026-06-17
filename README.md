@@ -15,6 +15,11 @@
 ### 🤖 AI 指令與規範 (`docs/ai/`)
 *   [00. 核心規範](./docs/ai/00_core_mandates.md) - 開發者與 AI 代理的行為準則。
 *   [01. 開發方法論](./docs/ai/01_methodology.md) - 如何擴展與維護本框架。
+*   [02. Agent 移交規範](./docs/ai/02_agent_handoff.md) - 多 Agent 協作的接入 / 執行 / 完成流程。
+*   [03. 測試規範](./docs/ai/03_testing.md) - TDD、Mock LLM、領域必測項目。
+*   [04. 部署](./docs/ai/04_deployment.md) - Production 架構、環境變數、CI/CD。
+
+> 多 Agent 統一入口見根目錄 [`AGENTS.md`](./AGENTS.md);架構決策見 [`docs/decisions/`](./docs/decisions/);人類協作者規範見 [`CONTRIBUTING.md`](./CONTRIBUTING.md)。
 
 ### 📋 技術規格與設計 (`docs/specs/`)
 *   [00. 架構總覽](./docs/specs/00_Architecture_Overview.md) - 多租戶核心設計。

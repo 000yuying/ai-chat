@@ -1,0 +1,14 @@
+---
+description: 專案 AI 代理規範入口
+alwaysApply: true
+---
+
+本專案的 AI 代理規範統一收錄於 `AGENTS.md`，規範本體位於 `docs/ai/`。
+
+接入任務前，請依序閱讀：
+- `AGENTS.md` — 統一入口
+- `docs/ai/00_core_mandates.md` — 核心規範（Code Style、架構命令、禁止行為）
+- `docs/ai/02_agent_handoff.md` — 移交規範
+- `docs/ai/MEMORY.md` — 專案記憶與當前進度
+
+注意：repo 目前實作為 Node.js/TypeScript MCP 伺服器（`src/`），而 `docs/specs/` 描述的是 Laravel/PHP 目標願景。動手前先確認改動範圍。

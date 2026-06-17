@@ -1,0 +1,31 @@
+# 進度日誌 (Progress Log)
+
+本目錄是 **append-only(只新增、不修改既有檔)** 的工作日誌。每次工作 session 由各 Agent / 協作者**新增一個檔**,而非共同編輯同一份 → 從根本避免多人 / 多 Agent 並發寫入 `MEMORY.md` 的 merge conflict。
+
+## 與 MEMORY.md 的分工
+
+- **`MEMORY.md`(穩定快照)**:當前階段、決策索引、**進行中**的下一步。低頻更新,衝突風險低。
+- **本目錄(流水日誌)**:每次任務「做了什麼」的紀錄。高頻新增,各檔獨立不碰撞。
+- **`docs/decisions/`(ADR)**:不變的「決策與理由」。
+
+## 命名規範
+
+`YYYY-MM-DD-<簡述>.md`,例如 `2026-06-17-init-db-migrations.md`。同日多筆就加序號或不同簡述。
+
+## 每筆內容範本
+
+```markdown
+# 2026-06-17 — <任務簡述>
+
+- **執行者**：Claude / Gemini / 人名
+- **改動檔案**：...
+- **完成事項**：...
+- **遺留 / 下一步**：...(若影響全局,記得同步更新 MEMORY.md 的「下一步計畫」)
+```
+
+## 索引
+
+| 日期 | 任務 | 執行者 |
+|------|------|--------|
+| [2026-06-17](./2026-06-17-docs-structure-optimization.md) | 文件結構優化(多 Agent 入口、ADR、CONTRIBUTING) | Claude |
+| [2026-06-17](./2026-06-17-testing-deployment-docs.md) | 補上測試與部署文件(參考 line_menu_bot_backend) | Claude |
