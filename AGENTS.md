@@ -11,12 +11,6 @@
 4. **專案記憶** → [`docs/ai/MEMORY.md`](./docs/ai/MEMORY.md) — 當前進度、已完成事項、下一步。
 5. **架構決策** → [`docs/decisions/`](./docs/decisions/) — 為什麼這樣設計（不可變的決策紀錄）。
 
-## ⚠️ 實作現況 vs 目標願景
-
-- **目標願景**：Laravel 13 + PHP 8.5 + PostgreSQL 18 的 AI 對話核心框架（見 `docs/specs/`）。
-- **目前 repo 實作**：Node.js / TypeScript 的 MCP Google Docs 伺服器（見 `src/`）。
-- 動手前請先確認你要改的是哪一塊，**勿拿 PHP 規範去改 TypeScript 程式碼**，反之亦然。
-
 ## 協作金律（摘要，細節見 02）
 
 - 不要猜測規格不明處，停下來詢問人類。

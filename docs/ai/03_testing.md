@@ -70,6 +70,4 @@ php artisan test tests/Feature/Api        # 單一模組
 php artisan test --coverage --min=80      # 帶覆蓋率檢查（CI 用）
 ```
 
-> 目前 repo 的 Node.js MCP 伺服器(`src/`)若需測試,依 `package.json` 的 test 腳本執行;同樣不得呼叫真實外部 API。
-
 CI 強制:`php artisan test --coverage --min=80`,低於 80% 即失敗。

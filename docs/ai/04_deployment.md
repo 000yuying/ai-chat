@@ -1,6 +1,6 @@
 # 04 部署
 
-> 本文描述**目標願景棧**(Laravel 13 + PHP 8.5 + PostgreSQL 18)的部署設計。目前 repo 實作為 Node.js MCP 伺服器(`src/`),其部署見文末「現況:MCP 伺服器」。
+> 本文描述 Laravel 13 + PHP 8.5 + PostgreSQL 18 框架的部署設計。
 
 ## Production 架構
 
@@ -97,7 +97,7 @@ Docker image:`{DOCKERHUB_USERNAME}/ai-chat:main-latest`
 
 > **現況決定**:設計階段多為文件 commit,現在發版意義不大,故**暫不啟用** `semantic-release`,避免版號噪音。待 Laravel 實作開始、有實際功能可發布時再加。
 
-啟用時的做法(本專案為 Node 專案,工具可原生運作):
+啟用時的做法:
 
 1. `package.json` 加入 devDeps:`semantic-release`、`@semantic-release/commit-analyzer`、`@semantic-release/release-notes-generator`、`@semantic-release/changelog`、`@semantic-release/git`。
 2. `package.json` 加 `"release"` 設定,plugins 依序:commit-analyzer → release-notes-generator → changelog(`CHANGELOG.md`)→ git(assets 至少含 `CHANGELOG.md`、`package.json`)→ github。
@@ -123,14 +123,3 @@ Docker image:`{DOCKERHUB_USERNAME}/ai-chat:main-latest`
 - 每次模型調用記錄 `usage`,用於 Token 計費與異常偵測。
 - Sentry 僅在 `production` 啟用。
 
-## 現況:MCP 伺服器(Node.js)
-
-目前 repo 的 `src/index.ts` 為 MCP Google Docs 伺服器,以 Node.js 執行:
-
-```bash
-npm install
-npm run build      # 產出 dist/index.js
-node dist/index.js # 由支援 MCP 的客戶端透過 stdio 啟動
-```
-
-此伺服器與上述 Laravel 框架為**不同部署單元**,勿混用其設定。
