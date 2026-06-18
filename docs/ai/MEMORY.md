@@ -3,9 +3,10 @@
 > **本檔是低頻更新的「穩定快照」。** 每次任務的流水紀錄請**新增**至 [`progress/`](./progress/)（append-only,避免並發衝突）；不變的決策理由見 [`docs/decisions/`](../decisions/)。
 
 ## 📌 當前狀態 (Current State)
-- **階段**：環境地基完成,進入資料庫實作 (Environment Foundation Done)
-- **最新里程碑**：完成環境地基切片 —— Laravel 13 + Sail(PHP 8.5 / PG18+pgvector / Redis)可啟動、測試綠燈、工具鏈(Pint/Larastan)就緒。
+- **階段**：租戶+對話核心完成,進入 RAG 知識庫 (Tenant+Chat Core Done)
+- **最新里程碑**：完成租戶+對話核心切片 —— `projects`/`conversations`/`messages` 三表 + 多租戶隔離（PostgreSQL RLS 經非-superuser `app_user` 角色生效 + Eloquent global scope），全套測試綠。
 - **實作現況**：已收斂為 Laravel 13 框架（移除 pivot 前的 Node MCP 遺留）。
+- **多租戶機制**：runtime 以 `app_user`（非-superuser）連線 → RLS 生效；migration 走 `pgsql_owner`（sail）。`ProjectContext` 設定 `app.current_project_id` GUC；`BelongsToProject` trait 提供應用層 scope。
 
 ## 🧠 核心技術決策 (Key Decisions)
 > 完整背景與取捨見各 ADR。
@@ -19,10 +20,10 @@
 | 5 | 技術棧:Laravel 13 + PHP 8.5 + PG 18 | [0005](../decisions/0005-tech-stack.md) |
 
 ## ⏩ 下一步計畫 (Next Steps)
-1. **資料庫實作**：編寫 Laravel 13 遷移文件 (Migrations) 實作 `projects`, `documents`, `messages` 表。
-2. **安全層開發**：實作 `GlobalRedlineMiddleware` 與 `IntentGuardService`。
+1. **RAG 知識庫切片**：`documents` / `document_chunks`（`vector(1536)` + HNSW）/ `project_document`（priority 權重）表，套用同一 RLS + `BelongsToProject` 模式。
+2. **安全層開發**：實作 `GlobalRedlineMiddleware` 與 `IntentGuardService`（`global_redlines` 走 Redis）。
 3. **RAG 引擎**：開發基於 PG 18 的向量搜尋邏輯與權重處理。
-4. **API 開發**：建立通用的 Chat API 進入點與 Token 計費邏輯。
+4. **API 開發**：建立通用的 Chat API 進入點、從請求解析專案（串 `ProjectContext` middleware）與 Token 計費邏輯。
 
 ## ⚠️ 已知問題與注意事項 (Notes)
 - PHP 8.5 的 `|>` 管道運算子為開發重點,請確保代碼風格符合規範。

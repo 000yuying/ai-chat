@@ -2,7 +2,7 @@
 
 ## 1. 核心設計原則
 *   **ID 類型:** 全面採用 `UUIDv7` (PostgreSQL 18 原生支援)。
-*   **多租戶隔離:** 透過 `project_id` 與關聯表實現邏輯隔離。
+*   **多租戶隔離:** PostgreSQL Row-Level Security（RLS，DB 層強制，app 以非-superuser 角色連線）+ Eloquent global scope（應用層），詳見 ADR 0002。
 
 ---
 
