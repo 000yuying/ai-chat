@@ -8,6 +8,7 @@ use App\Models\Document;
 use App\Models\Project;
 use App\Models\ProjectDocument;
 use App\Tenancy\ProjectContext;
+use Illuminate\Database\QueryException;
 use Tests\Concerns\RefreshDatabaseForOwner;
 use Tests\TestCase;
 
@@ -52,11 +53,11 @@ class ProjectDocumentTest extends TestCase
         $this->assertSame('7', $pivot->id[14]);
 
         // 重複 (project_id, document_id) 應違反 unique
-        $this->expectException(\Illuminate\Database\QueryException::class);
+        $this->expectException(QueryException::class);
         ProjectDocument::create([
-            'project_id'  => $project->id,
+            'project_id' => $project->id,
             'document_id' => $doc->id,
-            'priority'    => 1,
+            'priority' => 1,
         ]);
     }
 }

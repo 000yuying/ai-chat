@@ -22,8 +22,8 @@ class RagRlsIsolationTest extends TestCase
     {
         $id = (string) Str::uuid();
         DB::insert(
-            "insert into projects (id,name,slug,constitution,rejection_tone,settings,is_active,created_at,updated_at)
-             values (?,?,?,?,?,?,?,now(),now())",
+            'insert into projects (id,name,slug,constitution,rejection_tone,settings,is_active,created_at,updated_at)
+             values (?,?,?,?,?,?,?,now(),now())',
             [$id, $slug, $slug, '', '', '{}', true],
         );
 
@@ -127,8 +127,8 @@ class RagRlsIsolationTest extends TestCase
         $chunkId = (string) Str::uuid();
 
         $owner->insert(
-            "insert into projects (id,name,slug,constitution,rejection_tone,settings,is_active,created_at,updated_at)
-             values (?,?,?,?,?,?,?,now(),now())",
+            'insert into projects (id,name,slug,constitution,rejection_tone,settings,is_active,created_at,updated_at)
+             values (?,?,?,?,?,?,?,now(),now())',
             [$projectId, 'x', 'x', '', '', '{}', true],
         );
         $owner->insert('insert into documents (id,title,metadata,created_at,updated_at) values (?,?,?,now(),now())', [$docId, 'd', '{}']);

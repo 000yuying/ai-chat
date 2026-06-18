@@ -17,7 +17,7 @@ return new class extends Migration
              WITH CHECK (project_id = NULLIF(current_setting('app.current_project_id', true), '')::uuid)"
         );
 
-        // documents / document_chunks：經 pivot EXISTS（USING-only）
+        // documents / document_chunks：經 pivot EXISTS 讀隔離 + WITH CHECK(true)
         DB::statement('ALTER TABLE documents ENABLE ROW LEVEL SECURITY');
         DB::statement(
             "CREATE POLICY tenant_isolation ON documents
