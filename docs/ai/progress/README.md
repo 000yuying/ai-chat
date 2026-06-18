@@ -31,3 +31,4 @@
 | [2026-06-17](./2026-06-17-testing-deployment-docs.md) | 補上測試與部署文件(參考 line_menu_bot_backend) | Claude |
 | [2026-06-17](./2026-06-17-pr-template-and-release-strategy.md) | PR Template 與 Release 策略(暫緩 semantic-release) | Claude |
 | [2026-06-17](./2026-06-17-env-foundation-impl.md) | 環境地基切片實作(Laravel13+Sail+pgvector,5 task) | Claude |
+| [2026-06-17](./2026-06-17-db-tenant-chat-impl.md) | 租戶+對話核心切片(3表+RLS+Eloquent scope,5 task) | Claude |
