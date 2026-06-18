@@ -15,7 +15,7 @@
 |---|------|------|
 | 1 | `documents`/`document_chunks` **共享**（無 `project_id`）；授權經 `project_document` pivot | [01_Schema](../01_Database_Schema.md)「支援多專案共享同一份文件」+ ADR 0002 權重（專案專屬>通用） |
 | 2 | 隔離：`project_document` 直接 `project_id` RLS（USING+WITH CHECK）；`documents`/`chunks` 經 pivot **EXISTS 子查詢**（USING-only） | 共享文件無單一 project_id，須用 pivot 判斷授權 |
-| 3 | documents/chunks **不加 WITH CHECK**；寫入（匯入）走 **owner 連線**，runtime（app_user）唯讀經 RLS 過濾 | 解「先建文件→再建連結」的 WITH CHECK 順序死結；匯入屬平台/管理流程 |
+| 3 | documents/chunks RLS = `USING (EXISTS pivot)`（讀隔離）+ `WITH CHECK (true)`；project_document 直接 project_id（USING+WITH CHECK） | PG 中省略 WITH CHECK 會把 USING 當成 INSERT 檢查→「文件未連結前無法插入」死結；`WITH CHECK (true)` 解之。讀隔離不減，且租戶建的文件須經 project-scoped pivot 連到自己專案才可見→無法跨租戶注入/讀取 |
 | 4 | embedding = **`vector(1536)`** + HNSW（`vector_cosine_ops`）；維度 = `config('rag.embedding_dimensions', 1536)` | 依 01_Schema；OpenAI 系列通用維度；常數化便於日後調整 |
 | 5 | 向量讀寫/相似度搜尋、chunking、embedding 生成 **延到 RAG 引擎切片**；本切片只建結構與索引 | YAGNI；資料層與檢索引擎分離 |
 | 6 | 框架維持**多租戶能力**（單租戶=N=1，多租戶=多筆 project），兩種部署皆支援 → 新增 **ADR 0006** | 確立架構立場，避免未來模糊 |
@@ -78,20 +78,22 @@
     USING (project_id = NULLIF(current_setting('app.current_project_id', true), '')::uuid)
     WITH CHECK (project_id = NULLIF(current_setting('app.current_project_id', true), '')::uuid);
 
-  -- documents / document_chunks：經 pivot EXISTS（USING-only）
+  -- documents / document_chunks：經 pivot EXISTS 讀隔離 + WITH CHECK(true)
   ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
   CREATE POLICY tenant_isolation ON documents
     USING (EXISTS (SELECT 1 FROM project_document pd
       WHERE pd.document_id = documents.id
-        AND pd.project_id = NULLIF(current_setting('app.current_project_id', true), '')::uuid));
+        AND pd.project_id = NULLIF(current_setting('app.current_project_id', true), '')::uuid))
+    WITH CHECK (true);
 
   ALTER TABLE document_chunks ENABLE ROW LEVEL SECURITY;
   CREATE POLICY tenant_isolation ON document_chunks
     USING (EXISTS (SELECT 1 FROM project_document pd
       WHERE pd.document_id = document_chunks.document_id
-        AND pd.project_id = NULLIF(current_setting('app.current_project_id', true), '')::uuid));
+        AND pd.project_id = NULLIF(current_setting('app.current_project_id', true), '')::uuid))
+    WITH CHECK (true);
   ```
-  > 不用 FORCE（owner 匯入時須繞過）；documents/chunks 不加 WITH CHECK（匯入走 owner，避免順序死結）。
+  > `WITH CHECK (true)` 是關鍵：PG 省略 WITH CHECK 時會把 USING 當 INSERT 檢查，造成「文件未連結前無法插入」死結。讀隔離由 USING(EXISTS pivot) 保證；寫入開放但因 pivot 為 project-scoped，租戶無法把文件連到他人專案 → 不破讀隔離。不用 FORCE（owner 匯入/seed 須繞過；app_user 為非-owner，RLS 自動套用）。
 
 ### 組件 C：Models
 
@@ -129,5 +131,5 @@
 
 - **HNSW 建索引成本**：空表建 HNSW 索引成本低；大量資料時 build 較慢，但屬匯入/維運考量，非本切片。
 - **embedding 維度鎖定**：`vector(1536)` 在建表時固定；改維度需 migration。維度集中於 `config/rag.php`，但 pgvector 欄位無法動態變更，須留意。
-- **documents/chunks 無 WITH CHECK**：app_user 理論上可寫入（grant 含 INSERT），但匯入流程走 owner；runtime 不應寫共享 KB。WITH CHECK 的缺口屬「寫入治理」，留待匯入 pipeline 切片以流程/權限收斂（可考慮對 app_user 收回 documents/chunks 的 INSERT/UPDATE/DELETE，列為引擎切片待辦）。
+- **documents/chunks 寫入治理（WITH CHECK true）**：app_user 可寫入共享 KB（`WITH CHECK (true)`），但這不破讀隔離（須經 project-scoped pivot 連到自己專案才可見，無法跨租戶注入）。「runtime 不應寫共享 KB」屬寫入治理，留待匯入 pipeline 切片以流程/權限收斂（可考慮對 app_user 收回 documents/chunks 的 INSERT/UPDATE/DELETE）。
 - **EXISTS 子查詢效能**：RLS 每次讀都跑 pivot EXISTS;`project_document(project_id, document_id)` 已 indexed,單查成本低;大規模檢索效能於引擎切片以查詢計畫驗證。

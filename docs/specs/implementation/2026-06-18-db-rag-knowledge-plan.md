@@ -630,49 +630,61 @@ class RagRlsIsolationTest extends TestCase
 {
     use RefreshDatabaseForOwner;
 
-    /** 以 owner 連線建置：模擬匯入，繞過 RLS。回傳 [projectId, documentId, chunkId] */
-    private function seedLinkedDoc(string $projectSlug): array
+    /** projects 無 RLS → app_user 可直接建 */
+    private function makeProject(string $slug): string
     {
-        $owner = DB::connection('pgsql_owner');
-        $projectId = (string) Str::uuid();
-        $docId = (string) Str::uuid();
-        $chunkId = (string) Str::uuid();
-        $pivotId = (string) Str::uuid();
-
-        $owner->insert(
+        $id = (string) Str::uuid();
+        DB::insert(
             "insert into projects (id,name,slug,constitution,rejection_tone,settings,is_active,created_at,updated_at)
              values (?,?,?,?,?,?,?,now(),now())",
-            [$projectId, $projectSlug, $projectSlug, '', '', '{}', true],
-        );
-        $owner->insert(
-            'insert into documents (id,title,metadata,created_at,updated_at) values (?,?,?,now(),now())',
-            [$docId, 'doc-'.$projectSlug, '{}'],
-        );
-        $owner->insert(
-            'insert into document_chunks (id,document_id,chunk_index,content,created_at,updated_at)
-             values (?,?,?,?,now(),now())',
-            [$chunkId, $docId, 0, 'content-'.$projectSlug],
-        );
-        $owner->insert(
-            'insert into project_document (id,project_id,document_id,priority,created_at,updated_at)
-             values (?,?,?,?,now(),now())',
-            [$pivotId, $projectId, $docId, 0],
+            [$id, $slug, $slug, '', '', '{}', true],
         );
 
-        return [$projectId, $docId, $chunkId];
+        return $id;
+    }
+
+    /**
+     * 全程 app_user(預設連線)單一交易：設情境 → 建 document/chunk/pivot。
+     * documents/chunks 的 WITH CHECK(true) 允許插入；pivot WITH CHECK 比對情境。
+     * 回傳 [docId, chunkId]。
+     */
+    private function seedLinkedDoc(string $projectId, string $slug): array
+    {
+        DB::statement("set app.current_project_id = '{$projectId}'");
+        $docId = (string) Str::uuid();
+        $chunkId = (string) Str::uuid();
+
+        DB::insert(
+            'insert into documents (id,title,metadata,created_at,updated_at) values (?,?,?,now(),now())',
+            [$docId, 'doc-'.$slug, '{}'],
+        );
+        DB::insert(
+            'insert into document_chunks (id,document_id,chunk_index,content,created_at,updated_at)
+             values (?,?,?,?,now(),now())',
+            [$chunkId, $docId, 0, 'content-'.$slug],
+        );
+        DB::insert(
+            'insert into project_document (id,project_id,document_id,priority,created_at,updated_at)
+             values (?,?,?,?,now(),now())',
+            [(string) Str::uuid(), $projectId, $docId, 0],
+        );
+
+        return [$docId, $chunkId];
     }
 
     public function test_chunks_isolated_by_project_via_pivot(): void
     {
-        [$projectA, , $chunkA] = $this->seedLinkedDoc('a');
-        [$projectB, , $chunkB] = $this->seedLinkedDoc('b');
+        $a = $this->makeProject('a');
+        $b = $this->makeProject('b');
+        [, $chunkA] = $this->seedLinkedDoc($a, 'a');
+        [, $chunkB] = $this->seedLinkedDoc($b, 'b');
 
-        DB::statement("set app.current_project_id = '{$projectA}'");
+        DB::statement("set app.current_project_id = '{$a}'");
         $rows = DB::select('select id from document_chunks');
         $this->assertCount(1, $rows);
         $this->assertSame($chunkA, $rows[0]->id);
 
-        DB::statement("set app.current_project_id = '{$projectB}'");
+        DB::statement("set app.current_project_id = '{$b}'");
         $rows = DB::select('select id from document_chunks');
         $this->assertCount(1, $rows);
         $this->assertSame($chunkB, $rows[0]->id);
@@ -680,10 +692,12 @@ class RagRlsIsolationTest extends TestCase
 
     public function test_documents_isolated_by_project_via_pivot(): void
     {
-        [$projectA, $docA] = $this->seedLinkedDoc('a');
-        $this->seedLinkedDoc('b');
+        $a = $this->makeProject('a');
+        $b = $this->makeProject('b');
+        [$docA] = $this->seedLinkedDoc($a, 'a');
+        $this->seedLinkedDoc($b, 'b');
 
-        DB::statement("set app.current_project_id = '{$projectA}'");
+        DB::statement("set app.current_project_id = '{$a}'");
         $rows = DB::select('select id from documents');
         $this->assertCount(1, $rows);
         $this->assertSame($docA, $rows[0]->id);
@@ -691,7 +705,9 @@ class RagRlsIsolationTest extends TestCase
 
     public function test_no_context_means_no_rows(): void
     {
-        $this->seedLinkedDoc('a');
+        $a = $this->makeProject('a');
+        $this->seedLinkedDoc($a, 'a');
+
         DB::statement("set app.current_project_id = ''");
         $this->assertCount(0, DB::select('select 1 from document_chunks'));
         $this->assertCount(0, DB::select('select 1 from documents'));
@@ -717,16 +733,29 @@ class RagRlsIsolationTest extends TestCase
 
     public function test_deleting_document_cascades_chunks_and_pivot(): void
     {
-        [$projectA, $docA, $chunkA] = $this->seedLinkedDoc('a');
+        // 純 FK cascade：全程 owner 單一連線（繞過 RLS，與隔離無關）
         $owner = DB::connection('pgsql_owner');
+        $projectId = (string) Str::uuid();
+        $docId = (string) Str::uuid();
+        $chunkId = (string) Str::uuid();
 
-        $owner->delete('delete from documents where id = ?', [$docA]);
+        $owner->insert(
+            "insert into projects (id,name,slug,constitution,rejection_tone,settings,is_active,created_at,updated_at)
+             values (?,?,?,?,?,?,?,now(),now())",
+            [$projectId, 'x', 'x', '', '', '{}', true],
+        );
+        $owner->insert('insert into documents (id,title,metadata,created_at,updated_at) values (?,?,?,now(),now())', [$docId, 'd', '{}']);
+        $owner->insert('insert into document_chunks (id,document_id,chunk_index,content,created_at,updated_at) values (?,?,?,?,now(),now())', [$chunkId, $docId, 0, 'c']);
+        $owner->insert('insert into project_document (id,project_id,document_id,priority,created_at,updated_at) values (?,?,?,?,now(),now())', [(string) Str::uuid(), $projectId, $docId, 0]);
 
-        $this->assertCount(0, $owner->select('select 1 from document_chunks where id = ?', [$chunkA]));
-        $this->assertCount(0, $owner->select('select 1 from project_document where document_id = ?', [$docA]));
+        $owner->delete('delete from documents where id = ?', [$docId]);
+
+        $this->assertCount(0, $owner->select('select 1 from document_chunks where id = ?', [$chunkId]));
+        $this->assertCount(0, $owner->select('select 1 from project_document where document_id = ?', [$docId]));
     }
 }
 ```
+> RLS 隔離測試全程在 app_user 單一連線、以情境切換完成（同前一切片，避免跨連線交易可見性問題）；cascade 純 FK 行為走 owner 單一連線。
 
 - [ ] **Step 2: 跑測試確認失敗**
 
@@ -764,7 +793,8 @@ return new class extends Migration
                  SELECT 1 FROM project_document pd
                  WHERE pd.document_id = documents.id
                    AND pd.project_id = NULLIF(current_setting('app.current_project_id', true), '')::uuid
-             ))"
+             ))
+             WITH CHECK (true)"
         );
 
         DB::statement('ALTER TABLE document_chunks ENABLE ROW LEVEL SECURITY');
@@ -774,7 +804,8 @@ return new class extends Migration
                  SELECT 1 FROM project_document pd
                  WHERE pd.document_id = document_chunks.document_id
                    AND pd.project_id = NULLIF(current_setting('app.current_project_id', true), '')::uuid
-             ))"
+             ))
+             WITH CHECK (true)"
         );
     }
 
@@ -787,7 +818,7 @@ return new class extends Migration
     }
 };
 ```
-> 不用 FORCE（owner 匯入須繞過）；documents/chunks 只有 USING（匯入走 owner，避免 WITH CHECK 順序死結）；project_document 有 WITH CHECK（runtime 寫入須屬當前專案）。
+> 不用 FORCE（owner 匯入須繞過）。documents/chunks 用 `USING (EXISTS pivot)` 做**讀隔離** + `WITH CHECK (true)` 允許寫入 —— 關鍵：PostgreSQL 中 policy 省略 WITH CHECK 時會把 USING 當成 INSERT 檢查，導致「文件未連結前無法插入」的死結；`WITH CHECK (true)` 解此死結。安全性不減：租戶建的文件須經 `project_document`(project_id WITH CHECK)連到**自己的**專案才看得見 → 無法跨租戶注入或讀取。project_document 為直接 project-scoped（USING + WITH CHECK）。
 
 - [ ] **Step 4: 跑測試確認通過**
 
