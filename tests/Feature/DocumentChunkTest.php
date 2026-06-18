@@ -33,11 +33,13 @@ class DocumentChunkTest extends TestCase
         $owner = DB::connection('pgsql_owner');
         $col = $owner->selectOne(
             "select 1 from information_schema.columns
-             where table_name='document_chunks' and column_name='embedding'"
+             where table_name='document_chunks' and column_name='embedding' and udt_name='vector'"
         );
         $idx = $owner->selectOne(
             "select 1 from pg_indexes
-             where tablename='document_chunks' and indexname='document_chunks_embedding_hnsw'"
+             where tablename='document_chunks'
+               and indexname='document_chunks_embedding_hnsw'
+               and indexdef ilike '%using hnsw%'"
         );
 
         $this->assertNotNull($col, 'embedding 欄應存在');
