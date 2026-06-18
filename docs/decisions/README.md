@@ -23,3 +23,4 @@
 | [0003](./0003-three-layer-security.md) | 三層 AI 安全防禦架構 | Accepted |
 | [0004](./0004-tiered-reply-by-similarity.md) | 基於相似度分數的三段式回覆 | Accepted |
 | [0005](./0005-tech-stack.md) | 技術棧選型：Laravel 13 + PHP 8.5 + PG 18 | Accepted |
+| [0006](./0006-multi-tenant-capable-framework.md) | 框架維持多租戶能力（單/多租戶部署皆支援） | Accepted |

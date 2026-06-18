@@ -16,4 +16,9 @@ trait RefreshDatabaseForOwner
     {
         return array_merge($this->baseMigrateFreshUsing(), ['--database' => 'pgsql_owner']);
     }
+
+    protected function connectionsToTransact(): array
+    {
+        return ['pgsql', 'pgsql_owner'];
+    }
 }

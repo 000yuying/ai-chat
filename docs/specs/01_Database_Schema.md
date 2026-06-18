@@ -14,6 +14,7 @@
 ### `documents` & `document_chunks` (RAG 知識庫)
 *   支援多個專案共享同一份文件。
 *   使用 `vector(1536)` 存儲 Embedding 並建立 HNSW 索引。
+*   **隔離**：`documents`/`document_chunks` 為共享資源（無 `project_id`），租戶隔離經 `project_document` pivot 的 RLS EXISTS 子查詢；`project_document` 本身以 `project_id` RLS 隔離（詳見 ADR 0002 與 RAG 知識庫切片）。
 
 ### `project_document` (多對多權限)
 *   包含 `priority` 欄位，定義文件在特定專案中的權重（專案專屬資料 > 通用資料）。
