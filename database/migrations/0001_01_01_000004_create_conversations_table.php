@@ -13,6 +13,7 @@ return new class extends Migration
         Schema::create('conversations', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->foreignUuid('project_id')->constrained('projects')->cascadeOnDelete();
+            $table->index('project_id', 'conversations_project_id_index');
             $table->string('external_user_id')->nullable()->index();
             $table->text('context_summary')->nullable();
             $table->timestamps();

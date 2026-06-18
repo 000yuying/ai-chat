@@ -64,13 +64,13 @@
 
 ```sql
 ALTER TABLE conversations ENABLE ROW LEVEL SECURITY;
-ALTER TABLE conversations FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON conversations
-  USING (project_id = current_setting('app.current_project_id', true)::uuid);
+  USING (project_id = NULLIF(current_setting('app.current_project_id', true), '')::uuid)
+  WITH CHECK (project_id = NULLIF(current_setting('app.current_project_id', true), '')::uuid);
 -- messages 同
 ```
 
-> 用 `current_setting('app.current_project_id', true)`（第二參數 true = missing_ok）避免未設定時直接 error；未設定時回 NULL，policy 不匹配任何列（安全預設：看不到資料）。`FORCE ROW LEVEL SECURITY` 確保表 owner 也受限。
+> 不用 `FORCE ROW LEVEL SECURITY`：owner（`sail`，僅用於 migration/seed）需繞過 RLS；runtime 的 `app_user` 為非-owner，RLS 自動套用。`NULLIF(...,'')` 讓未設定（NULL）與 `forget()`（空字串）都成 NULL → 安全預設看不到列。`WITH CHECK` 同時防止 INSERT/UPDATE 跨租戶寫入。
 
 ### 組件 B：租戶情境（ProjectContext）
 

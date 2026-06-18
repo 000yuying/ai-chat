@@ -14,6 +14,8 @@ return new class extends Migration
             $table->uuid('id')->primary();
             $table->foreignUuid('conversation_id')->constrained('conversations')->cascadeOnDelete();
             $table->foreignUuid('project_id')->constrained('projects')->cascadeOnDelete();
+            $table->index('conversation_id', 'messages_conversation_id_index');
+            $table->index('project_id', 'messages_project_id_index');
             $table->string('role');
             $table->text('content');
             $table->float('max_retrieval_score')->nullable();

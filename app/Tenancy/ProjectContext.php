@@ -6,6 +6,7 @@ namespace App\Tenancy;
 
 use App\Models\Project;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Support\Str;
 
 class ProjectContext
 {
@@ -16,6 +17,9 @@ class ProjectContext
     public function setProject(Project|string $project): void
     {
         $id = $project instanceof Project ? $project->id : $project;
+        if (! Str::isUuid($id)) {
+            throw new \InvalidArgumentException("Invalid project id for tenant context: {$id}");
+        }
         $this->projectId = $id;
         $this->connection->statement("set app.current_project_id = '{$id}'");
     }
