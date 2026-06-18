@@ -11,10 +11,11 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('documents', function (Blueprint $table) {
+            $table->comment('知識文件（共享資源，無 project_id；經 project_document 授權給專案）');
             $table->uuid('id')->primary();
-            $table->string('title');
-            $table->string('source')->nullable();
-            $table->jsonb('metadata')->default('{}');
+            $table->string('title')->comment('文件標題');
+            $table->string('source')->nullable()->comment('來源（路徑/URL）');
+            $table->jsonb('metadata')->default('{}')->comment('文件中繼資料（JSON，預留）');
             $table->timestamps();
         });
     }
