@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Tenancy\ProjectContext;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -11,8 +12,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->singleton(\App\Tenancy\ProjectContext::class, function ($app) {
-            return new \App\Tenancy\ProjectContext($app['db']->connection());
+        $this->app->singleton(ProjectContext::class, function ($app) {
+            return new ProjectContext($app['db']->connection());
         });
     }
 
