@@ -38,13 +38,21 @@ class RedlineService
 
     public function sync(array $keywords): void
     {
-        Redis::del(self::REDIS_KEY);
+        try {
+            Redis::del(self::REDIS_KEY);
 
-        if (empty($keywords)) {
-            return;
+            if (empty($keywords)) {
+                return;
+            }
+
+            $lowercased = array_map('strtolower', $keywords);
+            Redis::sadd(self::REDIS_KEY, ...$lowercased);
+        } catch (\Throwable $e) {
+            throw new \RuntimeException(
+                'RedlineService: Failed to sync keywords to Redis: ' . $e->getMessage(),
+                0,
+                $e,
+            );
         }
-
-        $lowercased = array_map('strtolower', $keywords);
-        Redis::sadd(self::REDIS_KEY, ...$lowercased);
     }
 }
