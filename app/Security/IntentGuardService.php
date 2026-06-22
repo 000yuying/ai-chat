@@ -1,0 +1,63 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Security;
+
+use App\Exceptions\ChatException;
+use App\Models\Project;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+
+class IntentGuardService
+{
+    private const MODEL = 'gpt-4o-mini';
+
+    public function __construct(private readonly Project $project) {}
+
+    #[\NoDiscard]
+    public function isInScope(string $userMessage): bool
+    {
+        $response = Http::withToken((string) $this->project->openai_api_key)
+            ->post('https://api.openai.com/v1/chat/completions', [
+                'model'           => self::MODEL,
+                'response_format' => ['type' => 'json_object'],
+                'messages'        => [
+                    ['role' => 'system', 'content' => $this->systemPrompt()],
+                    ['role' => 'user', 'content' => $userMessage],
+                ],
+            ]);
+
+        if ($response->failed()) {
+            throw ChatException::upstreamFailed();
+        }
+
+        $data = $response->json();
+
+        if (! isset($data['choices'][0]['message']['content'])) {
+            throw ChatException::upstreamFailed();
+        }
+
+        Log::info('intent_guard.usage', [
+            'project_id' => $this->project->id,
+            'model'      => self::MODEL,
+            'usage'      => $data['usage'] ?? [],
+        ]);
+
+        $decision = json_decode((string) $data['choices'][0]['message']['content'], true);
+
+        if (! is_array($decision) || ! array_key_exists('in_scope', $decision)) {
+            throw ChatException::upstreamFailed();
+        }
+
+        return (bool) $decision['in_scope'];
+    }
+
+    private function systemPrompt(): string
+    {
+        return "You are a strict intent classifier. Decide whether the user's "
+            ."message falls within this service scope.\n"
+            .'Service scope: '.((string) $this->project->domain_scope)."\n"
+            .'Respond ONLY with JSON: {"in_scope": true} or {"in_scope": false}.';
+    }
+}
