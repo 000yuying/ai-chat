@@ -7,7 +7,6 @@ namespace App\Chat;
 use App\Enums\MessageRole;
 use App\Exceptions\ChatException;
 use App\Models\Conversation;
-use App\Models\Message;
 use App\Models\Project;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -21,7 +20,7 @@ class ChatService
     #[NoDiscard]
     public function send(Conversation $conversation, string $userMessage): string
     {
-        if ($this->project->openai_api_key === null) {
+        if ($this->project->openai_api_key === null || $this->project->openai_api_key === '') {
             throw ChatException::notConfigured();
         }
 

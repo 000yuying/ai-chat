@@ -10,7 +10,6 @@ use App\Exceptions\ChatException;
 use App\Models\Conversation;
 use App\Models\Project;
 use App\Tenancy\ProjectContext;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Tests\Concerns\RefreshDatabaseForOwner;
@@ -116,8 +115,14 @@ class ChatServiceTest extends TestCase
         Http::fake();
         [$project, $conversation] = $this->makeConversation(['openai_api_key' => null]);
 
-        $this->expectException(ChatException::class);
-        (new ChatService($project))->send($conversation, 'Hello');
+        try {
+            (new ChatService($project))->send($conversation, 'Hello');
+            $this->fail('Expected ChatException was not thrown.');
+        } catch (ChatException $e) {
+            // expected
+        }
+
+        Http::assertNothingSent();
     }
 
     public function test_send_throws_when_openai_request_fails(): void
