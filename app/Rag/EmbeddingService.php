@@ -71,6 +71,10 @@ class EmbeddingService
 
         $data = $response->json();
 
+        if (! isset($data['data'][0]['embedding'])) {
+            throw new EmbeddingException('Unexpected OpenAI response structure.');
+        }
+
         Log::info('embedding.usage', [
             'usage'      => $data['usage'],
             'project_id' => $this->project->id,
