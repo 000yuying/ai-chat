@@ -28,7 +28,8 @@ class GenerateDocumentEmbeddingsJob implements ShouldQueue
     public function handle(): void
     {
         if ($this->project->openai_api_key === null) {
-            throw new EmbeddingException("Project {$this->project->id} has no OpenAI API key.");
+            $this->fail(new EmbeddingException("Project {$this->project->id} has no OpenAI API key."));
+            return;
         }
 
         (new EmbeddingService($this->project))->chunkAndEmbed($this->document);

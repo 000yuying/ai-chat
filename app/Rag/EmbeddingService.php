@@ -7,6 +7,7 @@ namespace App\Rag;
 use App\Exceptions\EmbeddingException;
 use App\Models\Document;
 use App\Models\Project;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Pgvector\Laravel\Vector;
@@ -15,7 +16,6 @@ class EmbeddingService
 {
     public function __construct(private readonly Project $project) {}
 
-    #[NoDiscard]
     public function chunkAndEmbed(Document $document): void
     {
         $chunks = $this->splitIntoChunks((string) ($document->source ?? ''));
@@ -23,18 +23,20 @@ class EmbeddingService
             return;
         }
 
-        $document->chunks()->delete();
+        DB::transaction(function () use ($document, $chunks): void {
+            $document->chunks()->delete();
 
-        foreach ($chunks as $index => $content) {
-            $chunk = $document->chunks()->create([
-                'chunk_index' => $index,
-                'content'     => $content,
-                'metadata'    => [],
-            ]);
+            foreach ($chunks as $index => $content) {
+                $chunk = $document->chunks()->create([
+                    'chunk_index' => $index,
+                    'content'     => $content,
+                    'metadata'    => [],
+                ]);
 
-            $embedding = $this->callOpenAI($content);
-            $chunk->update(['embedding' => $embedding]);
-        }
+                $embedding = $this->callOpenAI($content);
+                $chunk->update(['embedding' => $embedding]);
+            }
+        });
     }
 
     #[NoDiscard]

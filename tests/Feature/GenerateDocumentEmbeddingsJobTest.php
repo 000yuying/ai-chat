@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Exceptions\EmbeddingException;
 use App\Jobs\GenerateDocumentEmbeddingsJob;
 use App\Models\Document;
 use App\Models\Project;
@@ -71,16 +70,16 @@ class GenerateDocumentEmbeddingsJobTest extends TestCase
         $this->assertCount(1, $document->chunks()->whereNotNull('embedding')->get());
     }
 
-    public function test_job_fails_immediately_when_api_key_is_null(): void
+    public function test_job_does_not_call_api_when_api_key_is_null(): void
     {
         Http::fake();
 
         $project  = Project::factory()->create(['openai_api_key' => null]);
         $document = Document::factory()->create(['source' => 'test']);
 
-        $this->expectException(EmbeddingException::class);
         (new GenerateDocumentEmbeddingsJob($document, $project))->handle();
 
         Http::assertNothingSent();
+        $this->assertCount(0, $document->chunks()->get());
     }
 }
