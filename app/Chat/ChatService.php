@@ -8,6 +8,7 @@ use App\Enums\MessageRole;
 use App\Exceptions\ChatException;
 use App\Models\Conversation;
 use App\Models\Project;
+use App\Security\IntentGuardService;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -15,7 +16,10 @@ class ChatService
 {
     private const MODEL = 'gpt-4o-mini';
 
-    public function __construct(private readonly Project $project) {}
+    public function __construct(
+        private readonly Project $project,
+        private readonly ?IntentGuardService $intentGuard = null,
+    ) {}
 
     #[\NoDiscard]
     public function send(Conversation $conversation, string $userMessage): string
@@ -23,8 +27,30 @@ class ChatService
         if (
             $this->project->openai_api_key === null || $this->project->openai_api_key === ''
             || $this->project->constitution === null || $this->project->constitution === ''
+            || $this->project->domain_scope === null || $this->project->domain_scope === ''
+            || $this->project->rejection_tone === null || $this->project->rejection_tone === ''
         ) {
             throw ChatException::notConfigured();
+        }
+
+        $guard = $this->intentGuard ?? new IntentGuardService($this->project);
+
+        if (! $guard->isInScope($userMessage)) {
+            $conversation->messages()->create([
+                'role'    => MessageRole::User,
+                'content' => $userMessage,
+            ]);
+
+            $rejection = (string) $this->project->rejection_tone;
+
+            $conversation->messages()->create([
+                'role'    => MessageRole::Assistant,
+                'content' => $rejection,
+            ]);
+
+            Log::info('chat.rejected', ['project_id' => $this->project->id]);
+
+            return $rejection;
         }
 
         $conversation->messages()->create([

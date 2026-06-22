@@ -49,12 +49,30 @@ class ChatApiTest extends TestCase
             ->assertJson(['error' => 'Project is not active.']);
     }
 
+    /** 區分分類呼叫與對話呼叫的 Http fake */
+    private function fakeOpenAi(bool $inScope, string $reply = 'Pong!'): void
+    {
+        Http::fake(function ($request) use ($inScope, $reply) {
+            $body = $request->data();
+            $system = $body['messages'][0]['content'] ?? '';
+
+            if (str_contains($system, 'intent classifier')) {
+                return Http::response([
+                    'choices' => [['message' => ['content' => json_encode(['in_scope' => $inScope])]]],
+                    'usage'   => ['prompt_tokens' => 10, 'completion_tokens' => 2, 'total_tokens' => 12],
+                ]);
+            }
+
+            return Http::response([
+                'choices' => [['message' => ['content' => $reply]]],
+                'usage'   => ['prompt_tokens' => 5, 'completion_tokens' => 2, 'total_tokens' => 7],
+            ]);
+        });
+    }
+
     public function test_send_message_returns_reply(): void
     {
-        Http::fake(['https://api.openai.com/*' => Http::response([
-            'choices' => [['message' => ['role' => 'assistant', 'content' => 'Pong!']]],
-            'usage'   => ['prompt_tokens' => 5, 'completion_tokens' => 2, 'total_tokens' => 7],
-        ])]);
+        $this->fakeOpenAi(inScope: true, reply: 'Pong!');
 
         $project = Project::factory()->create(['is_active' => true, 'openai_api_key' => 'sk-test']);
         $convId  = $this->postJson("/api/projects/{$project->id}/conversations")->json('conversation_id');
@@ -114,7 +132,17 @@ class ChatApiTest extends TestCase
 
     public function test_send_message_503_when_openai_fails(): void
     {
-        Http::fake(['https://api.openai.com/*' => Http::response([], 500)]);
+        Http::fake(function ($request) {
+            $body = $request->data();
+            if (str_contains($body['messages'][0]['content'] ?? '', 'intent classifier')) {
+                return Http::response([
+                    'choices' => [['message' => ['content' => json_encode(['in_scope' => true])]]],
+                    'usage'   => [],
+                ]);
+            }
+
+            return Http::response([], 500);
+        });
         $project = Project::factory()->create(['is_active' => true, 'openai_api_key' => 'sk-test']);
         $convId  = $this->postJson("/api/projects/{$project->id}/conversations")->json('conversation_id');
 
@@ -124,5 +152,25 @@ class ChatApiTest extends TestCase
         );
 
         $response->assertStatus(503)->assertJson(['error' => 'Chat upstream request failed.']);
+    }
+
+    public function test_send_message_returns_rejection_when_out_of_scope(): void
+    {
+        $this->fakeOpenAi(inScope: false);
+
+        $project = Project::factory()->create([
+            'is_active'      => true,
+            'openai_api_key' => 'sk-test',
+            'rejection_tone' => '很抱歉，這超出我的服務範圍。',
+        ]);
+        $convId = $this->postJson("/api/projects/{$project->id}/conversations")->json('conversation_id');
+
+        $response = $this->postJson(
+            "/api/projects/{$project->id}/conversations/{$convId}/messages",
+            ['message' => '幫我寫詩']
+        );
+
+        $response->assertStatus(200)->assertJson(['reply' => '很抱歉，這超出我的服務範圍。']);
+        $this->assertDatabaseHas('messages', ['conversation_id' => $convId, 'content' => '很抱歉，這超出我的服務範圍。']);
     }
 }
