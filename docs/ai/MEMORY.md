@@ -4,7 +4,7 @@
 
 ## 📌 當前狀態 (Current State)
 - **階段**：Chat API Core 完成，進入 Intent Guard（第二層安全）/ 三段式回覆
-- **最新里程碑**：完成 Chat API Core 切片（Task 1–4）—— `ChatException`（500/503 HTTP 映射）、`ChatService::send`（多輪對話 + Token 追蹤 + OpenAI HTTP）、`SetProjectContext` middleware、`ChatController`（createConversation + sendMessage 含跨租戶防護）。全套 76 測試綠。
+- **最新里程碑**：完成 Chat API Core 切片（Task 1–4）—— `ChatException`（500/503 HTTP 映射）、`ChatService::send`（多輪對話 + Token 追蹤 + OpenAI HTTP）、`SetProjectContext` middleware、`ChatController`（createConversation + sendMessage 含跨租戶防護）。全套 77 測試綠。
 - **實作現況**：已收斂為 Laravel 13 框架（移除 pivot 前的 Node MCP 遺留）。
 - **多租戶機制**：runtime 以 `app_user`（非-superuser）連線 → RLS 生效；migration 走 `pgsql_owner`（sail）。`ProjectContext` 設定 `app.current_project_id` GUC；`BelongsToProject` trait 提供應用層 scope。共享資源(documents/chunks)經 `project_document` pivot 的 EXISTS 子查詢隔離。
 
