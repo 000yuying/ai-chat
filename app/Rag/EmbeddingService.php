@@ -39,7 +39,7 @@ class EmbeddingService
         });
     }
 
-    #[NoDiscard]
+    #[\NoDiscard]
     public function embedQuery(string $query): Vector
     {
         return $this->callOpenAI($query);

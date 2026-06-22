@@ -17,10 +17,13 @@ class ChatService
 
     public function __construct(private readonly Project $project) {}
 
-    #[NoDiscard]
+    #[\NoDiscard]
     public function send(Conversation $conversation, string $userMessage): string
     {
-        if ($this->project->openai_api_key === null || $this->project->openai_api_key === '') {
+        if (
+            $this->project->openai_api_key === null || $this->project->openai_api_key === ''
+            || $this->project->constitution === null || $this->project->constitution === ''
+        ) {
             throw ChatException::notConfigured();
         }
 

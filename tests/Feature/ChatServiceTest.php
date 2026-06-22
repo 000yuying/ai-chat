@@ -57,7 +57,7 @@ class ChatServiceTest extends TestCase
         Http::fake(['https://api.openai.com/*' => Http::response($this->fakeChatResponse())]);
         [$project, $conversation] = $this->makeConversation();
 
-        (new ChatService($project))->send($conversation, 'Hello');
+        (void) (new ChatService($project))->send($conversation, 'Hello');
 
         $messages = $conversation->messages()->orderBy('created_at')->get();
         $this->assertCount(2, $messages);
@@ -72,7 +72,7 @@ class ChatServiceTest extends TestCase
         Http::fake(['https://api.openai.com/*' => Http::response($this->fakeChatResponse())]);
         [$project, $conversation] = $this->makeConversation();
 
-        (new ChatService($project))->send($conversation, 'Hello');
+        (void) (new ChatService($project))->send($conversation, 'Hello');
 
         $assistant = $conversation->messages()->where('role', MessageRole::Assistant->value)->first();
         $this->assertSame(20, $assistant->usage['total_tokens']);
@@ -83,7 +83,7 @@ class ChatServiceTest extends TestCase
         Http::fake(['https://api.openai.com/*' => Http::response($this->fakeChatResponse())]);
         [$project, $conversation] = $this->makeConversation();
 
-        (new ChatService($project))->send($conversation, 'Hello');
+        (void) (new ChatService($project))->send($conversation, 'Hello');
 
         Http::assertSent(function ($request): bool {
             $body = $request->data();
@@ -102,7 +102,7 @@ class ChatServiceTest extends TestCase
         Log::spy();
         [$project, $conversation] = $this->makeConversation();
 
-        (new ChatService($project))->send($conversation, 'Hello');
+        (void) (new ChatService($project))->send($conversation, 'Hello');
 
         Log::shouldHaveReceived('info')
             ->with('chat.usage', \Mockery::on(
@@ -116,7 +116,22 @@ class ChatServiceTest extends TestCase
         [$project, $conversation] = $this->makeConversation(['openai_api_key' => null]);
 
         try {
-            (new ChatService($project))->send($conversation, 'Hello');
+            (void) (new ChatService($project))->send($conversation, 'Hello');
+            $this->fail('Expected ChatException was not thrown.');
+        } catch (ChatException $e) {
+            // expected
+        }
+
+        Http::assertNothingSent();
+    }
+
+    public function test_send_throws_when_constitution_empty(): void
+    {
+        Http::fake();
+        [$project, $conversation] = $this->makeConversation(['constitution' => '']);
+
+        try {
+            (void) (new ChatService($project))->send($conversation, 'Hello');
             $this->fail('Expected ChatException was not thrown.');
         } catch (ChatException $e) {
             // expected
@@ -131,7 +146,7 @@ class ChatServiceTest extends TestCase
         [$project, $conversation] = $this->makeConversation();
 
         $this->expectException(ChatException::class);
-        (new ChatService($project))->send($conversation, 'Hello');
+        (void) (new ChatService($project))->send($conversation, 'Hello');
     }
 
     public function test_send_throws_when_response_has_no_choices(): void
@@ -140,6 +155,6 @@ class ChatServiceTest extends TestCase
         [$project, $conversation] = $this->makeConversation();
 
         $this->expectException(ChatException::class);
-        (new ChatService($project))->send($conversation, 'Hello');
+        (void) (new ChatService($project))->send($conversation, 'Hello');
     }
 }
