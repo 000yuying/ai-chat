@@ -16,7 +16,7 @@ class Project extends Model
     use HasUuids;
 
     protected $fillable = [
-        'name', 'slug', 'constitution', 'rejection_tone', 'settings', 'is_active', 'openai_api_key',
+        'name', 'slug', 'constitution', 'domain_scope', 'rejection_tone', 'settings', 'is_active', 'openai_api_key',
     ];
 
     protected function casts(): array
