@@ -9,4 +9,5 @@ Route::prefix('projects/{project}')
     ->middleware('project.context')
     ->group(function (): void {
         Route::post('conversations', [ChatController::class, 'createConversation']);
+        Route::post('conversations/{conversation}/messages', [ChatController::class, 'sendMessage']);
     });
