@@ -94,9 +94,16 @@ class IntentGuardServiceTest extends TestCase
             'choices' => [['message' => ['content' => 'not json at all']]],
             'usage'   => [],
         ])]);
+        Log::spy();
 
-        $this->expectException(ChatException::class);
-        (void) (new IntentGuardService($this->project()))->isInScope('anything');
+        try {
+            (void) (new IntentGuardService($this->project()))->isInScope('anything');
+            $this->fail('Expected ChatException was not thrown.');
+        } catch (ChatException $e) {
+            // expected
+        }
+
+        Log::shouldNotHaveReceived('info');
     }
 
     public function test_throws_when_in_scope_key_missing(): void
@@ -105,8 +112,15 @@ class IntentGuardServiceTest extends TestCase
             'choices' => [['message' => ['content' => json_encode(['foo' => 'bar'])]]],
             'usage'   => [],
         ])]);
+        Log::spy();
 
-        $this->expectException(ChatException::class);
-        (void) (new IntentGuardService($this->project()))->isInScope('anything');
+        try {
+            (void) (new IntentGuardService($this->project()))->isInScope('anything');
+            $this->fail('Expected ChatException was not thrown.');
+        } catch (ChatException $e) {
+            // expected
+        }
+
+        Log::shouldNotHaveReceived('info');
     }
 }

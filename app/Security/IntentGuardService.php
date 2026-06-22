@@ -38,17 +38,17 @@ class IntentGuardService
             throw ChatException::upstreamFailed();
         }
 
-        Log::info('intent_guard.usage', [
-            'project_id' => $this->project->id,
-            'model'      => self::MODEL,
-            'usage'      => $data['usage'] ?? [],
-        ]);
-
         $decision = json_decode((string) $data['choices'][0]['message']['content'], true);
 
         if (! is_array($decision) || ! array_key_exists('in_scope', $decision)) {
             throw ChatException::upstreamFailed();
         }
+
+        Log::info('intent_guard.usage', [
+            'project_id' => $this->project->id,
+            'model'      => self::MODEL,
+            'usage'      => $data['usage'] ?? [],
+        ]);
 
         return (bool) $decision['in_scope'];
     }
