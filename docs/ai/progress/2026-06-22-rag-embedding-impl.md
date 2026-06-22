@@ -37,3 +37,35 @@
 ## 下一步
 
 安全層：`GlobalRedlineMiddleware` + `IntentGuardService`（`global_redlines` 走 Redis）
+
+---
+
+# 2026-06-22 Global Redline 安全層實作
+
+## 完成事項
+
+實作 ADR 0003 第一層「全局紅線」，共 4 個 commit，58 tests 全綠。
+
+### 新增檔案
+
+| 檔案 | 說明 |
+|------|------|
+| `config/redlines.php` | 關鍵字 source of truth（初始空陣列） |
+| `app/Security/RedlineService.php` | Redis SET check/sync，fail-open，sync try/catch |
+| `app/Http/Middleware/GlobalRedlineMiddleware.php` | api group 攔截，message 欄位，403 |
+| `app/Console/Commands/RedlineSyncCommand.php` | `redline:sync` config → Redis |
+
+### 修改檔案
+
+- `bootstrap/app.php` — Middleware 掛 api group
+
+### 關鍵設計決定
+
+- Redis key `'global_redlines'`（SET），關鍵字全部小寫
+- `check()` fail-open（Redis 例外 → false + Log::warning）
+- `sync()` try/catch，`del` + `sadd` 原子包裹，失敗拋 `RuntimeException`
+- `message` 欄位缺失或空字串直接放行
+
+## 下一步
+
+Chat API 開發（進入點 + ProjectContext middleware + Token 計費）+ Intent Guard（第二層安全）
