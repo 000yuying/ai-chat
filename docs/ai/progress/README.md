@@ -34,3 +34,5 @@
 | [2026-06-17](./2026-06-17-db-tenant-chat-impl.md) | 租戶+對話核心切片(3表+RLS+Eloquent scope,5 task) | Claude |
 | [2026-06-18](./2026-06-18-db-rag-knowledge-impl.md) | RAG 知識庫資料層(documents/chunks/pivot+共享RLS,5 task) | Claude |
 | [2026-06-18](./2026-06-18-rag-retrieval-impl.md) | RAG 檢索核心(pgvector cast+RetrievalService 相似度+priority,2 task) | Claude |
+| [2026-06-22](./2026-06-22-rag-embedding-impl.md) | RAG Embedding 切片(domain migration + DB 註解) | Claude |
+| [2026-06-22](./2026-06-22-chat-api-core-impl.md) | Chat API Core 切片全部完成（Task 1–4, 76/76 pass）| Claude |
