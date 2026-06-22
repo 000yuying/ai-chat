@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
-use App\Exceptions\EmbeddingException;
 use App\Models\Document;
 use App\Models\Project;
 use App\Rag\EmbeddingService;
