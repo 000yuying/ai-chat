@@ -166,6 +166,7 @@ class ChatService
             $content = (string) $message->content;
 
             if ($message->role === MessageRole::User) {
+                $content = str_ireplace(['<user_input>', '</user_input>'], '', $content);
                 $content = "<user_input>{$content}</user_input>";
             }
 
