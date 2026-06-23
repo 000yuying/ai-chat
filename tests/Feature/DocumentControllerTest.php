@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Enums\EmbeddingStatus;
 use App\Jobs\GenerateDocumentEmbeddingsJob;
+use App\Models\Document;
 use App\Models\Project;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -98,5 +99,37 @@ class DocumentControllerTest extends TestCase
             ->first();
 
         $this->assertSame(0, (int) $pivot->priority);
+    }
+
+    public function test_show_returns_document_with_embedding_status(): void
+    {
+        Queue::fake();
+
+        $project = Project::factory()->create(['is_active' => true]);
+
+        $response = $this->postJson("/api/projects/{$project->id}/documents", [
+            'title'  => '查詢測試文件',
+            'source' => '內容',
+        ]);
+        $response->assertStatus(201);
+        $documentId = $response->json('id');
+
+        $getResponse = $this->getJson("/api/projects/{$project->id}/documents/{$documentId}");
+
+        $getResponse->assertStatus(200)
+            ->assertJsonFragment([
+                'id'               => $documentId,
+                'title'            => '查詢測試文件',
+                'embedding_status' => 'pending',
+            ]);
+    }
+
+    public function test_show_returns_404_for_unknown_document(): void
+    {
+        $project    = Project::factory()->create(['is_active' => true]);
+        $missingId  = '01920000-0000-7000-8000-000000000000';
+
+        $this->getJson("/api/projects/{$project->id}/documents/{$missingId}")
+            ->assertStatus(404);
     }
 }

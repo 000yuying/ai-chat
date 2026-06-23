@@ -12,4 +12,5 @@ Route::prefix('projects/{project}')
         Route::post('conversations', [ChatController::class, 'createConversation']);
         Route::post('conversations/{conversation}/messages', [ChatController::class, 'sendMessage']);
         Route::post('documents', [DocumentController::class, 'store']);
+        Route::get('documents/{document}', [DocumentController::class, 'show']);
     });
