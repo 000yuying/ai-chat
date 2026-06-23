@@ -44,7 +44,7 @@ class ChatService
             throw ChatException::notConfigured();
         }
 
-        $piiService  = $this->piiMasking ?? new PiiMaskingService();
+        $piiService = $this->piiMasking ?? new PiiMaskingService();
         $userMessage = $piiService->mask($userMessage);
 
         $guard = $this->intentGuard ?? new IntentGuardService($this->project);
