@@ -38,3 +38,4 @@
 | [2026-06-22](./2026-06-22-chat-api-core-impl.md) | Chat API Core 切片全部完成（Task 1–4, 76/76 pass）| Claude |
 | [2026-06-23](./2026-06-23-intent-guard-impl.md) | Intent Guard 第二層安全（Task 1–3, 90/90 pass）| Claude |
 | [2026-06-23](./2026-06-23-tiered-reply-impl.md) | 三段式回覆 + RAG 檢索注入（Task 1–2, 101/101 pass）| Claude |
+| [2026-06-23](./2026-06-23-identity-anchoring-impl.md) | Identity Anchoring 第三層安全（首尾錨點 + XML 隔離, 105/105 pass）| Claude |
