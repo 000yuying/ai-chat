@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Jobs\GenerateDocumentEmbeddingsJob;
 use App\Models\Document;
 use App\Models\Project;
-use App\Rag\EmbeddingService;
 use Illuminate\Console\Command;
 
 class RagEmbedCommand extends Command
 {
     protected $signature   = 'rag:embed {document_id} {project_id}';
-    protected $description = 'Re-generate embeddings for a document synchronously';
+    protected $description = 'Dispatch embedding job for a document';
 
     public function handle(): int
     {
@@ -25,9 +25,9 @@ class RagEmbedCommand extends Command
             return Command::FAILURE;
         }
 
-        (new EmbeddingService($project))->chunkAndEmbed($document);
+        GenerateDocumentEmbeddingsJob::dispatch($document, $project);
 
-        $this->info("Embeddings generated for document {$document->id}.");
+        $this->info("Embedding job dispatched for document {$document->id}.");
 
         return Command::SUCCESS;
     }

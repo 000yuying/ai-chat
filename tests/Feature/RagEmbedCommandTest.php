@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Jobs\GenerateDocumentEmbeddingsJob;
 use App\Models\Document;
 use App\Models\Project;
 use App\Models\ProjectDocument;
 use App\Tenancy\ProjectContext;
-use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Tests\Concerns\RefreshDatabaseForOwner;
 use Tests\TestCase;
 
@@ -16,17 +17,9 @@ class RagEmbedCommandTest extends TestCase
 {
     use RefreshDatabaseForOwner;
 
-    private function fakeEmbeddingResponse(): array
+    public function test_command_dispatches_embedding_job(): void
     {
-        return [
-            'data'  => [['embedding' => array_fill(0, 1536, 0.0)]],
-            'usage' => ['prompt_tokens' => 5, 'total_tokens' => 5],
-        ];
-    }
-
-    public function test_command_embeds_document_successfully(): void
-    {
-        Http::fake(['https://api.openai.com/*' => Http::response($this->fakeEmbeddingResponse())]);
+        Queue::fake();
 
         $project = Project::factory()->create(['openai_api_key' => 'sk-test']);
         app(ProjectContext::class)->setProject($project);
@@ -39,7 +32,7 @@ class RagEmbedCommandTest extends TestCase
             'project_id'  => $project->id,
         ])->assertExitCode(0);
 
-        $this->assertCount(1, $document->chunks()->whereNotNull('embedding')->get());
+        Queue::assertPushed(GenerateDocumentEmbeddingsJob::class);
     }
 
     public function test_command_fails_when_api_key_is_null(): void
