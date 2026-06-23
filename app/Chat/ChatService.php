@@ -11,6 +11,7 @@ use App\Models\Conversation;
 use App\Models\Project;
 use App\Rag\EmbeddingService;
 use App\Rag\RetrievalService;
+use App\Security\IdentityAnchor;
 use App\Security\IntentGuardService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
@@ -135,14 +136,14 @@ class ChatService
     }
 
     /**
-     * 組 OpenAI messages 陣列：constitution + RAG 上下文（依 tier）+ 對話歷史。
+     * 組 OpenAI messages 陣列：身分錨點 + constitution + RAG 上下文（依 tier）+ 對話歷史。
      *
      * @param  Collection<int, \App\Models\DocumentChunk>  $chunks
      * @return array<int, array{role: string, content: string}>
      */
     private function buildMessages(Conversation $conversation, ReplyTier $tier, Collection $chunks): array
     {
-        $systemContent = (string) $this->project->constitution;
+        $systemContent = IdentityAnchor::HEAD . (string) $this->project->constitution;
 
         if ($chunks->isNotEmpty()) {
             $chunksText    = $chunks->map(fn ($c) => (string) $c->content)->implode("\n\n---\n\n");
@@ -153,6 +154,8 @@ class ChatService
             $systemContent .= "\n\n以上資料可能不完整，請在回覆中標示不確定，並建議使用者提供更多說明。";
         }
 
+        $systemContent .= IdentityAnchor::TAIL;
+
         $messages = [
             ['role' => MessageRole::System->value, 'content' => $systemContent],
         ];
@@ -160,9 +163,15 @@ class ChatService
         $history = $conversation->messages()->orderBy('created_at')->get();
 
         foreach ($history as $message) {
+            $content = (string) $message->content;
+
+            if ($message->role === MessageRole::User) {
+                $content = "<user_input>{$content}</user_input>";
+            }
+
             $messages[] = [
                 'role'    => $message->role->value,
-                'content' => (string) $message->content,
+                'content' => $content,
             ];
         }
 

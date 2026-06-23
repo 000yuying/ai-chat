@@ -171,7 +171,7 @@ class ChatServiceTest extends TestCase
                 && $body['messages'][0]['role'] === 'system'
                 && str_contains($system, 'You are a helpful assistant.')
                 && $body['messages'][1]['role'] === 'user'
-                && $body['messages'][1]['content'] === 'Hello';
+                && $body['messages'][1]['content'] === '<user_input>Hello</user_input>';
         });
     }
 
@@ -398,5 +398,63 @@ class ChatServiceTest extends TestCase
         } catch (\Throwable $e) {
             $this->assertInstanceOf(\App\Exceptions\EmbeddingException::class, $e);
         }
+    }
+
+    public function test_build_messages_head_anchor_prepends_constitution(): void
+    {
+        Http::fake(['https://api.openai.com/*' => Http::response($this->fakeChatResponse())]);
+        [$project, $conversation] = $this->makeConversation();
+
+        (void) $this->makeService($project)->send($conversation, 'Hello');
+
+        Http::assertSent(function ($request): bool {
+            $system = $request->data()['messages'][0]['content'] ?? '';
+
+            return str_starts_with($system, \App\Security\IdentityAnchor::HEAD)
+                && str_contains($system, 'You are a helpful assistant.');
+        });
+    }
+
+    public function test_build_messages_tail_anchor_appends_at_end(): void
+    {
+        Http::fake(['https://api.openai.com/*' => Http::response($this->fakeChatResponse())]);
+        [$project, $conversation] = $this->makeConversation();
+
+        (void) $this->makeService($project)->send($conversation, 'Hello');
+
+        Http::assertSent(function ($request): bool {
+            $system = $request->data()['messages'][0]['content'] ?? '';
+
+            return str_ends_with($system, \App\Security\IdentityAnchor::TAIL);
+        });
+    }
+
+    public function test_build_messages_wraps_user_history_with_xml_tags(): void
+    {
+        Http::fake(['https://api.openai.com/*' => Http::response($this->fakeChatResponse())]);
+        [$project, $conversation] = $this->makeConversation();
+
+        // 先送一輪，讓 'Hello' 進入對話歷史
+        (void) $this->makeService($project)->send($conversation, 'Hello');
+
+        // 重設 fake，送第二輪
+        Http::fake(['https://api.openai.com/*' => Http::response($this->fakeChatResponse('reply 2'))]);
+        (void) $this->makeService($project)->send($conversation, 'Second message');
+
+        Http::assertSent(function ($request): bool {
+            $messages = $request->data()['messages'] ?? [];
+
+            foreach ($messages as $message) {
+                if ($message['role'] === 'user') {
+                    // user role 的 content 必須被 XML 標籤包裹
+                    if (! str_starts_with($message['content'], '<user_input>')
+                        || ! str_ends_with($message['content'], '</user_input>')) {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        });
     }
 }
