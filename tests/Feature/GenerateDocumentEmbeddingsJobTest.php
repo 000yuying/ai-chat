@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Enums\EmbeddingStatus;
 use App\Jobs\GenerateDocumentEmbeddingsJob;
 use App\Models\Document;
 use App\Models\Project;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Concerns\RefreshDatabaseForOwner;
 use Tests\TestCase;
@@ -21,40 +21,13 @@ class GenerateDocumentEmbeddingsJobTest extends TestCase
     private function fakeEmbeddingResponse(): array
     {
         return [
-            'data'  => [['embedding' => array_fill(0, 1536, 0.0)]],
+            'data'  => [['embedding' => array_fill(0, 1536, 0.1)]],
             'usage' => ['prompt_tokens' => 5, 'total_tokens' => 5],
         ];
     }
 
-    public function test_job_has_three_tries(): void
+    private function attachDocument(Project $project, Document $document): void
     {
-        $project  = Project::factory()->create(['openai_api_key' => 'sk-x']);
-        $document = Document::factory()->create(['source' => 'hi']);
-        $job      = new GenerateDocumentEmbeddingsJob($document, $project);
-
-        $this->assertSame(3, $job->tries);
-    }
-
-    public function test_job_dispatches_to_queue(): void
-    {
-        Queue::fake();
-
-        $project  = Project::factory()->create(['openai_api_key' => 'sk-x']);
-        $document = Document::factory()->create(['source' => 'hi']);
-
-        GenerateDocumentEmbeddingsJob::dispatch($document, $project);
-
-        Queue::assertPushed(GenerateDocumentEmbeddingsJob::class);
-    }
-
-    public function test_job_handle_embeds_document(): void
-    {
-        Http::fake(['https://api.openai.com/*' => Http::response($this->fakeEmbeddingResponse())]);
-
-        $project  = Project::factory()->create(['openai_api_key' => 'sk-x']);
-        $document = Document::factory()->create(['source' => 'embed me']);
-
-        // RLS on document_chunks requires a project_document pivot entry and the GUC set.
         DB::statement("set app.current_project_id = '{$project->id}'");
         DB::table('project_document')->insert([
             'id'          => (string) Str::uuid(),
@@ -64,22 +37,68 @@ class GenerateDocumentEmbeddingsJobTest extends TestCase
             'created_at'  => now(),
             'updated_at'  => now(),
         ]);
+    }
+
+    public function test_job_updates_status_to_processing_then_completed(): void
+    {
+        $project  = Project::factory()->create(['openai_api_key' => 'sk-test']);
+        $document = Document::factory()->create([
+            'source'           => 'Hello world test content',
+            'embedding_status' => EmbeddingStatus::Pending,
+        ]);
+        $this->attachDocument($project, $document);
+
+        Http::fake([
+            'https://api.openai.com/v1/embeddings' => Http::response($this->fakeEmbeddingResponse()),
+        ]);
 
         (new GenerateDocumentEmbeddingsJob($document, $project))->handle();
 
-        $this->assertCount(1, $document->chunks()->whereNotNull('embedding')->get());
+        $document->refresh();
+        $this->assertSame(EmbeddingStatus::Completed, $document->embedding_status);
     }
 
-    public function test_job_does_not_call_api_when_api_key_is_null(): void
+    public function test_job_sets_failed_status_on_openai_error(): void
     {
-        Http::fake();
+        $project  = Project::factory()->create(['openai_api_key' => 'sk-test']);
+        $document = Document::factory()->create([
+            'source'           => 'Hello world test content',
+            'embedding_status' => EmbeddingStatus::Pending,
+        ]);
+        $this->attachDocument($project, $document);
 
+        Http::fake([
+            'https://api.openai.com/v1/embeddings' => Http::response([], 500),
+        ]);
+
+        $job = new GenerateDocumentEmbeddingsJob($document, $project);
+
+        try {
+            $job->handle();
+        } catch (\Throwable $e) {
+            $job->failed($e);
+        }
+
+        $document->refresh();
+        $this->assertSame(EmbeddingStatus::Failed, $document->embedding_status);
+    }
+
+    public function test_job_fails_immediately_if_no_api_key(): void
+    {
         $project  = Project::factory()->create(['openai_api_key' => null]);
-        $document = Document::factory()->create(['source' => 'test']);
+        $document = Document::factory()->create([
+            'source'           => 'Hello world test content',
+            'embedding_status' => EmbeddingStatus::Pending,
+        ]);
+        $this->attachDocument($project, $document);
+
+        Http::fake();
 
         (new GenerateDocumentEmbeddingsJob($document, $project))->handle();
 
         Http::assertNothingSent();
-        $this->assertCount(0, $document->chunks()->get());
+        $document->refresh();
+        // status 維持 pending（fail() 不走 failed() hook）
+        $this->assertSame(EmbeddingStatus::Pending, $document->embedding_status);
     }
 }

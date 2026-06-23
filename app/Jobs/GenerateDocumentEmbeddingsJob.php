@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Enums\EmbeddingStatus;
 use App\Exceptions\EmbeddingException;
 use App\Models\Document;
 use App\Models\Project;
@@ -22,7 +23,7 @@ class GenerateDocumentEmbeddingsJob implements ShouldQueue
 
     public function __construct(
         public readonly Document $document,
-        public readonly Project $project,
+        public readonly Project  $project,
     ) {}
 
     public function handle(): void
@@ -32,6 +33,16 @@ class GenerateDocumentEmbeddingsJob implements ShouldQueue
             return;
         }
 
+        $this->document->update(['embedding_status' => EmbeddingStatus::Processing]);
+
         (new EmbeddingService($this->project))->chunkAndEmbed($this->document);
+
+        $this->document->update(['embedding_status' => EmbeddingStatus::Completed]);
+    }
+
+    public function failed(\Throwable $e): void
+    {
+        $this->document->update(['embedding_status' => EmbeddingStatus::Failed]);
     }
 }
+
