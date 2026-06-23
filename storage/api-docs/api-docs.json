@@ -1,0 +1,331 @@
+{
+    "openapi": "3.0.0",
+    "info": {
+        "title": "AI Chat API",
+        "description": "RAG-based AI chat platform with multi-tenant project isolation.",
+        "version": "1.0.0"
+    },
+    "servers": [
+        {
+            "url": "/api",
+            "description": "API base path"
+        }
+    ],
+    "paths": {
+        "/projects/{project}/conversations": {
+            "post": {
+                "tags": [
+                    "Chat"
+                ],
+                "summary": "建立新對話",
+                "operationId": "05a58bcf7453c979bf00b8d2bbbc0ebe",
+                "parameters": [
+                    {
+                        "name": "project",
+                        "in": "path",
+                        "description": "Project UUID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "對話建立成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "required": [
+                                        "conversation_id"
+                                    ],
+                                    "properties": {
+                                        "conversation_id": {
+                                            "type": "string",
+                                            "format": "uuid",
+                                            "example": "0196f3a2-5678-7000-8000-abcdef012345"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Project 不存在"
+                    }
+                }
+            }
+        },
+        "/projects/{project}/conversations/{conversation}/messages": {
+            "post": {
+                "tags": [
+                    "Chat"
+                ],
+                "summary": "傳送訊息並取得 AI 回覆",
+                "operationId": "a586e163c5a7b0487cadccd6c3588d88",
+                "parameters": [
+                    {
+                        "name": "project",
+                        "in": "path",
+                        "description": "Project UUID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "conversation",
+                        "in": "path",
+                        "description": "Conversation UUID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "message"
+                                ],
+                                "properties": {
+                                    "message": {
+                                        "type": "string",
+                                        "example": "請問產品的退款政策是什麼？"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "AI 回覆",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "required": [
+                                        "reply"
+                                    ],
+                                    "properties": {
+                                        "reply": {
+                                            "type": "string",
+                                            "example": "根據我們的政策，您可於購買後 30 天內申請退款。"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Project 或 Conversation 不存在"
+                    },
+                    "422": {
+                        "description": "驗證失敗",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/projects/{project}/documents/{document}": {
+            "get": {
+                "tags": [
+                    "Documents"
+                ],
+                "summary": "查詢文件 embedding 狀態",
+                "operationId": "de61280c31f70bfcad45f6b21768b274",
+                "parameters": [
+                    {
+                        "name": "project",
+                        "in": "path",
+                        "description": "Project UUID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "document",
+                        "in": "path",
+                        "description": "Document UUID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "文件資訊",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Document"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Document 不存在"
+                    }
+                }
+            }
+        },
+        "/projects/{project}/documents": {
+            "post": {
+                "tags": [
+                    "Documents"
+                ],
+                "summary": "上傳文件並觸發 Embedding 生成",
+                "operationId": "796a9c7b2587c9e8e293af847fde9d46",
+                "parameters": [
+                    {
+                        "name": "project",
+                        "in": "path",
+                        "description": "Project UUID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "title",
+                                    "source"
+                                ],
+                                "properties": {
+                                    "title": {
+                                        "type": "string",
+                                        "example": "產品常見問題",
+                                        "maxLength": 255
+                                    },
+                                    "source": {
+                                        "type": "string",
+                                        "example": "Q: 如何退款？\nA: 請於 30 天內聯絡客服。"
+                                    },
+                                    "priority": {
+                                        "description": "RAG 檢索權重（越高越優先），預設 0",
+                                        "type": "integer",
+                                        "example": 5,
+                                        "minimum": 0
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "文件建立成功，Embedding 排程中",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Document"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Project 不存在"
+                    },
+                    "422": {
+                        "description": "驗證失敗",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "EmbeddingStatus": {
+                "type": "string",
+                "enum": [
+                    "pending",
+                    "processing",
+                    "completed",
+                    "failed"
+                ]
+            },
+            "Document": {
+                "required": [
+                    "id",
+                    "title",
+                    "embedding_status"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "0196f3a2-1234-7000-8000-abcdef012345"
+                    },
+                    "title": {
+                        "type": "string",
+                        "example": "產品說明書"
+                    },
+                    "embedding_status": {
+                        "$ref": "#/components/schemas/EmbeddingStatus"
+                    }
+                },
+                "type": "object"
+            },
+            "ValidationError": {
+                "properties": {
+                    "message": {
+                        "type": "string",
+                        "example": "The given data was invalid."
+                    },
+                    "errors": {
+                        "type": "object",
+                        "example": {
+                            "title": [
+                                "The title field is required."
+                            ]
+                        }
+                    }
+                },
+                "type": "object"
+            }
+        }
+    },
+    "tags": [
+        {
+            "name": "Chat",
+            "description": "Chat"
+        },
+        {
+            "name": "Documents",
+            "description": "Documents"
+        }
+    ]
+}
