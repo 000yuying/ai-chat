@@ -68,8 +68,8 @@ class ChatService
 
         $tier = ReplyTier::classify(
             $maxScore,
-            (float) config('rag.high_score_threshold', 0.7),
-            (float) config('rag.uncertain_score_threshold', 0.4),
+            (float) config('rag.high_score_threshold'),
+            (float) config('rag.uncertain_score_threshold'),
         );
 
         if ($tier === ReplyTier::Rejection) {
