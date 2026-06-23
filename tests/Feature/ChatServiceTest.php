@@ -8,17 +8,26 @@ use App\Chat\ChatService;
 use App\Enums\MessageRole;
 use App\Exceptions\ChatException;
 use App\Models\Conversation;
+use App\Models\DocumentChunk;
 use App\Models\Project;
+use App\Rag\EmbeddingService;
+use App\Rag\RetrievalService;
 use App\Security\IntentGuardService;
 use App\Tenancy\ProjectContext;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Pgvector\Laravel\Vector;
 use Tests\Concerns\RefreshDatabaseForOwner;
 use Tests\TestCase;
 
 class ChatServiceTest extends TestCase
 {
     use RefreshDatabaseForOwner;
+
+    // ──────────────────────────────────────────────
+    // Helpers
+    // ──────────────────────────────────────────────
 
     private function inScopeGuard(): IntentGuardService
     {
@@ -28,7 +37,53 @@ class ChatServiceTest extends TestCase
         return $guard;
     }
 
-    /** 假的 OpenAI chat completions 回應 */
+    private function mockEmbedding(): EmbeddingService
+    {
+        $mock = $this->createMock(EmbeddingService::class);
+        $mock->method('embedQuery')
+            ->willReturn(new Vector(array_fill(0, 1536, 0.1)));
+
+        return $mock;
+    }
+
+    /** High 分數（0.85）的檢索 mock，帶一個 chunk */
+    private function highScoreRetrieval(string $content = '知識庫測試內容'): RetrievalService
+    {
+        $chunk = new DocumentChunk();
+        $chunk->content = $content;
+        $chunk->similarity = 0.85;
+
+        $mock = $this->createMock(RetrievalService::class);
+        $mock->method('search')->willReturn(collect([$chunk]));
+        $mock->method('maxScore')->willReturn(0.85);
+
+        return $mock;
+    }
+
+    /** Uncertain 分數（0.55）的檢索 mock */
+    private function uncertainScoreRetrieval(): RetrievalService
+    {
+        $chunk = new DocumentChunk();
+        $chunk->content = '模糊相關知識庫內容';
+        $chunk->similarity = 0.55;
+
+        $mock = $this->createMock(RetrievalService::class);
+        $mock->method('search')->willReturn(collect([$chunk]));
+        $mock->method('maxScore')->willReturn(0.55);
+
+        return $mock;
+    }
+
+    /** Rejection 分數（null，空結果）的檢索 mock */
+    private function rejectionScoreRetrieval(): RetrievalService
+    {
+        $mock = $this->createMock(RetrievalService::class);
+        $mock->method('search')->willReturn(collect());
+        $mock->method('maxScore')->willReturn(null);
+
+        return $mock;
+    }
+
     private function fakeChatResponse(string $content = 'Hello there!'): array
     {
         return [
@@ -37,7 +92,6 @@ class ChatServiceTest extends TestCase
         ];
     }
 
-    /** 建立 project + conversation，並設定 RLS GUC 使後續查詢可見 */
     private function makeConversation(array $projectAttrs = []): array
     {
         $project = Project::factory()->create(array_merge([
@@ -51,12 +105,27 @@ class ChatServiceTest extends TestCase
         return [$project, $conversation];
     }
 
+    /** 建立預設的 ChatService（High tier，適合多數現有測試） */
+    private function makeService(Project $project): ChatService
+    {
+        return new ChatService(
+            $project,
+            $this->inScopeGuard(),
+            $this->mockEmbedding(),
+            $this->highScoreRetrieval(),
+        );
+    }
+
+    // ──────────────────────────────────────────────
+    // 既有測試（更新為注入 mock embedding + retrieval）
+    // ──────────────────────────────────────────────
+
     public function test_send_returns_assistant_reply(): void
     {
         Http::fake(['https://api.openai.com/*' => Http::response($this->fakeChatResponse('Hi, how can I help?'))]);
         [$project, $conversation] = $this->makeConversation();
 
-        $reply = (new ChatService($project, $this->inScopeGuard()))->send($conversation, 'Hello');
+        $reply = $this->makeService($project)->send($conversation, 'Hello');
 
         $this->assertSame('Hi, how can I help?', $reply);
     }
@@ -66,7 +135,7 @@ class ChatServiceTest extends TestCase
         Http::fake(['https://api.openai.com/*' => Http::response($this->fakeChatResponse())]);
         [$project, $conversation] = $this->makeConversation();
 
-        (void) (new ChatService($project, $this->inScopeGuard()))->send($conversation, 'Hello');
+        (void) $this->makeService($project)->send($conversation, 'Hello');
 
         $messages = $conversation->messages()->orderBy('created_at')->get();
         $this->assertCount(2, $messages);
@@ -81,7 +150,7 @@ class ChatServiceTest extends TestCase
         Http::fake(['https://api.openai.com/*' => Http::response($this->fakeChatResponse())]);
         [$project, $conversation] = $this->makeConversation();
 
-        (void) (new ChatService($project, $this->inScopeGuard()))->send($conversation, 'Hello');
+        (void) $this->makeService($project)->send($conversation, 'Hello');
 
         $assistant = $conversation->messages()->where('role', MessageRole::Assistant->value)->first();
         $this->assertSame(20, $assistant->usage['total_tokens']);
@@ -92,14 +161,15 @@ class ChatServiceTest extends TestCase
         Http::fake(['https://api.openai.com/*' => Http::response($this->fakeChatResponse())]);
         [$project, $conversation] = $this->makeConversation();
 
-        (void) (new ChatService($project, $this->inScopeGuard()))->send($conversation, 'Hello');
+        (void) $this->makeService($project)->send($conversation, 'Hello');
 
         Http::assertSent(function ($request): bool {
-            $body = $request->data();
+            $body    = $request->data();
+            $system  = $body['messages'][0]['content'] ?? '';
 
             return $body['model'] === 'gpt-4o-mini'
                 && $body['messages'][0]['role'] === 'system'
-                && $body['messages'][0]['content'] === 'You are a helpful assistant.'
+                && str_contains($system, 'You are a helpful assistant.')
                 && $body['messages'][1]['role'] === 'user'
                 && $body['messages'][1]['content'] === 'Hello';
         });
@@ -111,7 +181,7 @@ class ChatServiceTest extends TestCase
         Log::spy();
         [$project, $conversation] = $this->makeConversation();
 
-        (void) (new ChatService($project, $this->inScopeGuard()))->send($conversation, 'Hello');
+        (void) $this->makeService($project)->send($conversation, 'Hello');
 
         Log::shouldHaveReceived('info')
             ->with('chat.usage', \Mockery::on(
@@ -125,7 +195,7 @@ class ChatServiceTest extends TestCase
         [$project, $conversation] = $this->makeConversation(['openai_api_key' => null]);
 
         try {
-            (void) (new ChatService($project, $this->inScopeGuard()))->send($conversation, 'Hello');
+            (void) $this->makeService($project)->send($conversation, 'Hello');
             $this->fail('Expected ChatException was not thrown.');
         } catch (ChatException $e) {
             // expected
@@ -140,7 +210,7 @@ class ChatServiceTest extends TestCase
         [$project, $conversation] = $this->makeConversation(['constitution' => '']);
 
         try {
-            (void) (new ChatService($project, $this->inScopeGuard()))->send($conversation, 'Hello');
+            (void) $this->makeService($project)->send($conversation, 'Hello');
             $this->fail('Expected ChatException was not thrown.');
         } catch (ChatException $e) {
             // expected
@@ -155,7 +225,7 @@ class ChatServiceTest extends TestCase
         [$project, $conversation] = $this->makeConversation();
 
         $this->expectException(ChatException::class);
-        (void) (new ChatService($project, $this->inScopeGuard()))->send($conversation, 'Hello');
+        (void) $this->makeService($project)->send($conversation, 'Hello');
     }
 
     public function test_send_throws_when_response_has_no_choices(): void
@@ -164,12 +234,12 @@ class ChatServiceTest extends TestCase
         [$project, $conversation] = $this->makeConversation();
 
         $this->expectException(ChatException::class);
-        (void) (new ChatService($project, $this->inScopeGuard()))->send($conversation, 'Hello');
+        (void) $this->makeService($project)->send($conversation, 'Hello');
     }
 
     public function test_send_returns_rejection_when_out_of_scope(): void
     {
-        Http::fake(); // 主 LLM 不應被呼叫
+        Http::fake();
         [$project, $conversation] = $this->makeConversation([
             'rejection_tone' => '很抱歉，這超出我的服務範圍。',
         ]);
@@ -177,10 +247,11 @@ class ChatServiceTest extends TestCase
         $guard = $this->createMock(IntentGuardService::class);
         $guard->method('isInScope')->willReturn(false);
 
-        $reply = (new ChatService($project, $guard))->send($conversation, '幫我寫詩');
+        $reply = (new ChatService($project, $guard, $this->mockEmbedding(), $this->highScoreRetrieval()))
+            ->send($conversation, '幫我寫詩');
 
         $this->assertSame('很抱歉，這超出我的服務範圍。', $reply);
-        Http::assertNotSent(fn ($request) => $request->url() === 'https://api.openai.com/v1/chat/completions');
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/chat/completions'));
 
         $messages = $conversation->messages()->orderBy('created_at')->get();
         $this->assertCount(2, $messages);
@@ -196,7 +267,7 @@ class ChatServiceTest extends TestCase
         [$project, $conversation] = $this->makeConversation(['domain_scope' => '']);
 
         try {
-            (void) (new ChatService($project, $this->inScopeGuard()))->send($conversation, 'Hello');
+            (void) $this->makeService($project)->send($conversation, 'Hello');
             $this->fail('Expected ChatException was not thrown.');
         } catch (ChatException $e) {
             // expected
@@ -211,12 +282,121 @@ class ChatServiceTest extends TestCase
         [$project, $conversation] = $this->makeConversation(['rejection_tone' => '']);
 
         try {
-            (void) (new ChatService($project, $this->inScopeGuard()))->send($conversation, 'Hello');
+            (void) $this->makeService($project)->send($conversation, 'Hello');
             $this->fail('Expected ChatException was not thrown.');
         } catch (ChatException $e) {
             // expected
         }
 
         Http::assertNothingSent();
+    }
+
+    // ──────────────────────────────────────────────
+    // 新增測試：三段式回覆路徑
+    // ──────────────────────────────────────────────
+
+    public function test_send_high_tier_injects_chunks_into_system_prompt(): void
+    {
+        Http::fake(['https://api.openai.com/*' => Http::response($this->fakeChatResponse())]);
+        [$project, $conversation] = $this->makeConversation();
+
+        $service = new ChatService(
+            $project,
+            $this->inScopeGuard(),
+            $this->mockEmbedding(),
+            $this->highScoreRetrieval('產品保固期為一年'),
+        );
+
+        (void) $service->send($conversation, 'Hello');
+
+        Http::assertSent(function ($request): bool {
+            $system = $request->data()['messages'][0]['content'] ?? '';
+
+            return str_contains($system, '知識庫內容') && str_contains($system, '產品保固期為一年');
+        });
+    }
+
+    public function test_send_uncertain_tier_adds_uncertainty_instruction(): void
+    {
+        Http::fake(['https://api.openai.com/*' => Http::response($this->fakeChatResponse())]);
+        [$project, $conversation] = $this->makeConversation();
+
+        $service = new ChatService(
+            $project,
+            $this->inScopeGuard(),
+            $this->mockEmbedding(),
+            $this->uncertainScoreRetrieval(),
+        );
+
+        (void) $service->send($conversation, 'Hello');
+
+        Http::assertSent(function ($request): bool {
+            $system = $request->data()['messages'][0]['content'] ?? '';
+
+            return str_contains($system, '以上資料可能不完整');
+        });
+    }
+
+    public function test_send_rag_rejection_returns_rejection_without_main_llm(): void
+    {
+        Http::fake();
+        [$project, $conversation] = $this->makeConversation([
+            'rejection_tone' => '抱歉，我找不到相關資料。',
+        ]);
+
+        $service = new ChatService(
+            $project,
+            $this->inScopeGuard(),
+            $this->mockEmbedding(),
+            $this->rejectionScoreRetrieval(),
+        );
+
+        $reply = $service->send($conversation, 'Hello');
+
+        $this->assertSame('抱歉，我找不到相關資料。', $reply);
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), '/chat/completions'));
+
+        $messages = $conversation->messages()->orderBy('created_at')->get();
+        $this->assertCount(2, $messages);
+        $this->assertSame(MessageRole::User, $messages[0]->role);
+        $this->assertSame(MessageRole::Assistant, $messages[1]->role);
+        $this->assertSame('抱歉，我找不到相關資料。', $messages[1]->content);
+    }
+
+    public function test_send_rag_rejection_logs_rag_rejected(): void
+    {
+        Http::fake();
+        Log::spy();
+        [$project, $conversation] = $this->makeConversation();
+
+        $service = new ChatService(
+            $project,
+            $this->inScopeGuard(),
+            $this->mockEmbedding(),
+            $this->rejectionScoreRetrieval(),
+        );
+
+        (void) $service->send($conversation, 'Hello');
+
+        Log::shouldHaveReceived('info')
+            ->with('chat.rag_rejected', \Mockery::on(
+                fn ($ctx) => isset($ctx['project_id']) && array_key_exists('max_score', $ctx)
+            ));
+    }
+
+    public function test_send_throws_when_embedding_fails(): void
+    {
+        Http::fake(['https://api.openai.com/v1/embeddings' => Http::response([], 500)]);
+        [$project, $conversation] = $this->makeConversation();
+
+        $embeddingService = new \App\Rag\EmbeddingService($project);
+
+        try {
+            (void) (new ChatService($project, $this->inScopeGuard(), $embeddingService, $this->highScoreRetrieval()))
+                ->send($conversation, 'Hello');
+            $this->fail('Expected exception was not thrown.');
+        } catch (\Throwable $e) {
+            $this->assertInstanceOf(\App\Exceptions\EmbeddingException::class, $e);
+        }
     }
 }

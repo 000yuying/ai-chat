@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace App\Chat;
 
 use App\Enums\MessageRole;
+use App\Enums\ReplyTier;
 use App\Exceptions\ChatException;
 use App\Models\Conversation;
 use App\Models\Project;
+use App\Rag\EmbeddingService;
+use App\Rag\RetrievalService;
 use App\Security\IntentGuardService;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -19,6 +23,8 @@ class ChatService
     public function __construct(
         private readonly Project $project,
         private readonly ?IntentGuardService $intentGuard = null,
+        private readonly ?EmbeddingService $embedding = null,
+        private readonly ?RetrievalService $retrieval = null,
     ) {}
 
     #[\NoDiscard]
@@ -53,12 +59,46 @@ class ChatService
             return $rejection;
         }
 
+        $embeddingService = $this->embedding ?? new EmbeddingService($this->project);
+        $retrievalService = $this->retrieval ?? new RetrievalService();
+
+        $vector  = $embeddingService->embedQuery($userMessage);
+        $chunks  = $retrievalService->search($vector);
+        $maxScore = $retrievalService->maxScore($chunks);
+
+        $tier = ReplyTier::classify(
+            $maxScore,
+            (float) config('rag.high_score_threshold', 0.7),
+            (float) config('rag.uncertain_score_threshold', 0.4),
+        );
+
+        if ($tier === ReplyTier::Rejection) {
+            $rejection = (string) $this->project->rejection_tone;
+
+            $conversation->messages()->create([
+                'role'    => MessageRole::User,
+                'content' => $userMessage,
+            ]);
+
+            $conversation->messages()->create([
+                'role'    => MessageRole::Assistant,
+                'content' => $rejection,
+            ]);
+
+            Log::info('chat.rag_rejected', [
+                'project_id' => $this->project->id,
+                'max_score'  => $maxScore,
+            ]);
+
+            return $rejection;
+        }
+
         $conversation->messages()->create([
             'role'    => MessageRole::User,
             'content' => $userMessage,
         ]);
 
-        $payloadMessages = $this->buildMessages($conversation);
+        $payloadMessages = $this->buildMessages($conversation, $tier, $chunks);
 
         $response = Http::withToken((string) $this->project->openai_api_key)
             ->post('https://api.openai.com/v1/chat/completions', [
@@ -95,14 +135,26 @@ class ChatService
     }
 
     /**
-     * 組 OpenAI messages 陣列：system constitution + 對話歷史。
+     * 組 OpenAI messages 陣列：constitution + RAG 上下文（依 tier）+ 對話歷史。
      *
+     * @param  Collection<int, \App\Models\DocumentChunk>  $chunks
      * @return array<int, array{role: string, content: string}>
      */
-    private function buildMessages(Conversation $conversation): array
+    private function buildMessages(Conversation $conversation, ReplyTier $tier, Collection $chunks): array
     {
+        $systemContent = (string) $this->project->constitution;
+
+        if ($chunks->isNotEmpty()) {
+            $chunksText    = $chunks->map(fn ($c) => (string) $c->content)->implode("\n\n---\n\n");
+            $systemContent .= "\n\n以下是與問題相關的知識庫內容：\n" . $chunksText;
+        }
+
+        if ($tier === ReplyTier::Uncertain) {
+            $systemContent .= "\n\n以上資料可能不完整，請在回覆中標示不確定，並建議使用者提供更多說明。";
+        }
+
         $messages = [
-            ['role' => MessageRole::System->value, 'content' => (string) $this->project->constitution],
+            ['role' => MessageRole::System->value, 'content' => $systemContent],
         ];
 
         $history = $conversation->messages()->orderBy('created_at')->get();

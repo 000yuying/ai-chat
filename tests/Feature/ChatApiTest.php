@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\Conversation;
+use App\Models\Document;
+use App\Models\DocumentChunk;
 use App\Models\Project;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Pgvector\Laravel\Vector;
 use Tests\Concerns\RefreshDatabaseForOwner;
 use Tests\TestCase;
 
@@ -49,11 +52,50 @@ class ChatApiTest extends TestCase
             ->assertJson(['error' => 'Project is not active.']);
     }
 
-    /** 區分分類呼叫與對話呼叫的 Http fake */
+    /**
+     * 建立一個與 project 關聯的 DocumentChunk，embedding 為 1536 維全 0.1 向量。
+     * 這使得 EmbeddingService::embedQuery() 回傳相同向量時，cosine 相似度 = 1.0 → High tier。
+     */
+    private function seedChunkForProject(Project $project, string $content = '產品保固期為一年'): void
+    {
+        DB::statement("set app.current_project_id = '{$project->id}'");
+
+        $document = Document::factory()->create();
+        DB::table('project_document')->insert([
+            'id'          => \Illuminate\Support\Str::orderedUuid()->toString(),
+            'project_id'  => $project->id,
+            'document_id' => $document->id,
+            'priority'    => 1,
+            'created_at'  => now(),
+            'updated_at'  => now(),
+        ]);
+
+        DocumentChunk::create([
+            'document_id' => $document->id,
+            'chunk_index' => 0,
+            'content'     => $content,
+            'embedding'   => new Vector(array_fill(0, 1536, 0.1)),
+        ]);
+    }
+
+    /**
+     * 區分 embedding、分類、對話三種 OpenAI 呼叫的 Http fake。
+     *
+     * - /embeddings       → 1536 維 0.1 向量
+     * - /chat/completions + system 含 'intent classifier' → in_scope 回應
+     * - /chat/completions 其他 → 主 LLM 回應
+     */
     private function fakeOpenAi(bool $inScope, string $reply = 'Pong!'): void
     {
         Http::fake(function ($request) use ($inScope, $reply) {
-            $body = $request->data();
+            if (str_contains($request->url(), '/embeddings')) {
+                return Http::response([
+                    'data'  => [['embedding' => array_fill(0, 1536, 0.1)]],
+                    'usage' => ['prompt_tokens' => 5, 'total_tokens' => 5],
+                ]);
+            }
+
+            $body   = $request->data();
             $system = $body['messages'][0]['content'] ?? '';
 
             if (str_contains($system, 'intent classifier')) {
@@ -75,6 +117,7 @@ class ChatApiTest extends TestCase
         $this->fakeOpenAi(inScope: true, reply: 'Pong!');
 
         $project = Project::factory()->create(['is_active' => true, 'openai_api_key' => 'sk-test']);
+        $this->seedChunkForProject($project);
         $convId  = $this->postJson("/api/projects/{$project->id}/conversations")->json('conversation_id');
 
         $response = $this->postJson(
@@ -103,11 +146,9 @@ class ChatApiTest extends TestCase
         $projectA = Project::factory()->create(['is_active' => true, 'openai_api_key' => 'sk-test']);
         $projectB = Project::factory()->create(['is_active' => true, 'openai_api_key' => 'sk-test']);
 
-        // 在 project B 底下建立對話
         DB::statement("set app.current_project_id = '{$projectB->id}'");
         $convB = Conversation::factory()->create(['project_id' => $projectB->id]);
 
-        // 以 project A 的路徑存取 project B 的對話
         $response = $this->postJson(
             "/api/projects/{$projectA->id}/conversations/{$convB->id}/messages",
             ['message' => 'Ping']
@@ -133,6 +174,13 @@ class ChatApiTest extends TestCase
     public function test_send_message_503_when_openai_fails(): void
     {
         Http::fake(function ($request) {
+            if (str_contains($request->url(), '/embeddings')) {
+                return Http::response([
+                    'data'  => [['embedding' => array_fill(0, 1536, 0.1)]],
+                    'usage' => ['prompt_tokens' => 5, 'total_tokens' => 5],
+                ]);
+            }
+
             $body = $request->data();
             if (str_contains($body['messages'][0]['content'] ?? '', 'intent classifier')) {
                 return Http::response([
@@ -143,7 +191,9 @@ class ChatApiTest extends TestCase
 
             return Http::response([], 500);
         });
+
         $project = Project::factory()->create(['is_active' => true, 'openai_api_key' => 'sk-test']);
+        $this->seedChunkForProject($project);
         $convId  = $this->postJson("/api/projects/{$project->id}/conversations")->json('conversation_id');
 
         $response = $this->postJson(
