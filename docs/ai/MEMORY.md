@@ -3,8 +3,8 @@
 > **本檔是低頻更新的「穩定快照」。** 每次任務的流水紀錄請**新增**至 [`progress/`](./progress/)（append-only,避免並發衝突）；不變的決策理由見 [`docs/decisions/`](../decisions/)。
 
 ## 📌 當前狀態 (Current State)
-- **階段**：Intent Guard（第二層安全）完成，進入三段式回覆 / Identity Anchoring
-- **最新里程碑**：完成 Intent Guard 切片（Task 1–3）—— `projects.domain_scope` 欄位、`IntentGuardService`（gpt-4o-mini JSON mode，fail-closed，usage log 驗證後才記）、`ChatService` 整合（config guard 4 項、預檢短路、範疇外雙存 + rejection 回覆）。全套 90 測試綠。
+- **階段**：三段式回覆 + RAG 檢索注入完成，進入 Identity Anchoring / RAG-Chat 整合
+- **最新里程碑**：完成三段式回覆切片（Task 1–2）—— `ReplyTier` enum（`classify()`）、`config/rag.php` 門檻（`RAG_SCORE_HIGH=0.80`/`RAG_SCORE_LOW=0.50`）、`ChatService` 整合 EmbeddingService + RetrievalService（High/Uncertain/Rejection 三段，buildMessages 注入 RAG chunks）。全套 101 測試綠。
 - **實作現況**：已收斂為 Laravel 13 框架（移除 pivot 前的 Node MCP 遺留）。
 - **多租戶機制**：runtime 以 `app_user`（非-superuser）連線 → RLS 生效；migration 走 `pgsql_owner`（sail）。`ProjectContext` 設定 `app.current_project_id` GUC；`BelongsToProject` trait 提供應用層 scope。共享資源(documents/chunks)經 `project_document` pivot 的 EXISTS 子查詢隔離。
 
@@ -20,9 +20,8 @@
 | 5 | 技術棧:Laravel 13 + PHP 8.5 + PG 18 | [0005](../decisions/0005-tech-stack.md) |
 
 ## ⏩ 下一步計畫 (Next Steps)
-1. **三段式回覆**（ADR 0004）：依 `max_retrieval_score`（已由 `RetrievalService::maxScore` 提供）的 High/Uncertain/Rejection 回覆邏輯。
-2. **Identity Anchoring**（第三層安全，ADR 0003）：system prompt 身分固化，防止角色扮演越權。
-3. **RAG 檢索注入**：`RetrievalService` 串接至 `ChatService`，對話帶知識庫上下文。
+1. **Identity Anchoring**（第三層安全，ADR 0003）：system prompt 身分固化，防止角色扮演越權。
+2. **Embedding Queue 化**：目前 `EmbeddingService::embedQuery()` 在 `ChatService::send()` 中同步呼叫；大流量時需改為非同步。
 
 ## ⚠️ 已知問題與注意事項 (Notes)
 - PHP 8.5 的 `|>` 管道運算子為開發重點,請確保代碼風格符合規範。

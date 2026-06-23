@@ -37,3 +37,4 @@
 | [2026-06-22](./2026-06-22-rag-embedding-impl.md) | RAG Embedding 切片(domain migration + DB 註解) | Claude |
 | [2026-06-22](./2026-06-22-chat-api-core-impl.md) | Chat API Core 切片全部完成（Task 1–4, 76/76 pass）| Claude |
 | [2026-06-23](./2026-06-23-intent-guard-impl.md) | Intent Guard 第二層安全（Task 1–3, 90/90 pass）| Claude |
+| [2026-06-23](./2026-06-23-tiered-reply-impl.md) | 三段式回覆 + RAG 檢索注入（Task 1–2, 101/101 pass）| Claude |
