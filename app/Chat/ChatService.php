@@ -13,6 +13,8 @@ use App\Rag\EmbeddingService;
 use App\Rag\RetrievalService;
 use App\Security\IdentityAnchor;
 use App\Security\IntentGuardService;
+use App\Security\OutputSanitizerService;
+use App\Security\PiiMaskingService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -26,6 +28,8 @@ class ChatService
         private readonly ?IntentGuardService $intentGuard = null,
         private readonly ?EmbeddingService $embedding = null,
         private readonly ?RetrievalService $retrieval = null,
+        private readonly ?PiiMaskingService $piiMasking = null,
+        private readonly ?OutputSanitizerService $outputSanitizer = null,
     ) {}
 
     #[\NoDiscard]
@@ -39,6 +43,9 @@ class ChatService
         ) {
             throw ChatException::notConfigured();
         }
+
+        $piiService  = $this->piiMasking ?? new PiiMaskingService();
+        $userMessage = $piiService->mask($userMessage);
 
         $guard = $this->intentGuard ?? new IntentGuardService($this->project);
 
@@ -118,6 +125,17 @@ class ChatService
         }
 
         $reply = (string) $data['choices'][0]['message']['content'];
+
+        $sanitizer = $this->outputSanitizer ?? new OutputSanitizerService();
+        $sanitized = $sanitizer->check($reply);
+
+        if ($sanitized === null) {
+            Log::warning('chat.output_sanitized', ['project_id' => $this->project->id]);
+            $reply = (string) $this->project->rejection_tone;
+        } else {
+            $reply = $sanitized;
+        }
+
         $usage = $data['usage'] ?? null;
 
         $conversation->messages()->create([

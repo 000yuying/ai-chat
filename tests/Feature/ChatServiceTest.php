@@ -485,4 +485,105 @@ class ChatServiceTest extends TestCase
             return true;
         });
     }
+
+    public function test_send_masks_pii_before_openai(): void
+    {
+        Http::fake(['https://api.openai.com/*' => Http::response($this->fakeChatResponse())]);
+        [$project, $conversation] = $this->makeConversation();
+
+        $service = new \App\Chat\ChatService(
+            $project,
+            $this->inScopeGuard(),
+            $this->mockEmbedding(),
+            $this->highScoreRetrieval(),
+            new \App\Security\PiiMaskingService(),
+        );
+
+        (void) $service->send($conversation, '我的身分證 A123456789');
+
+        Http::assertSent(function ($request): bool {
+            $messages = $request->data()['messages'] ?? [];
+            foreach ($messages as $msg) {
+                if ($msg['role'] === 'user') {
+                    return str_contains($msg['content'], '[身分證]')
+                        && ! str_contains($msg['content'], 'A123456789');
+                }
+            }
+            return false;
+        });
+    }
+
+    public function test_send_masks_email_before_openai(): void
+    {
+        Http::fake(['https://api.openai.com/*' => Http::response($this->fakeChatResponse())]);
+        [$project, $conversation] = $this->makeConversation();
+
+        $service = new \App\Chat\ChatService(
+            $project,
+            $this->inScopeGuard(),
+            $this->mockEmbedding(),
+            $this->highScoreRetrieval(),
+            new \App\Security\PiiMaskingService(),
+        );
+
+        (void) $service->send($conversation, '聯絡 user@example.com 謝謝');
+
+        Http::assertSent(function ($request): bool {
+            $messages = $request->data()['messages'] ?? [];
+            foreach ($messages as $msg) {
+                if ($msg['role'] === 'user') {
+                    return str_contains($msg['content'], '[Email]')
+                        && ! str_contains($msg['content'], 'user@example.com');
+                }
+            }
+            return false;
+        });
+    }
+
+    public function test_output_sanitizer_blocks_script_tag(): void
+    {
+        Http::fake(['https://api.openai.com/*' => Http::response(
+            $this->fakeChatResponse('<script>alert(1)</script>')
+        )]);
+        [$project, $conversation] = $this->makeConversation();
+
+        $sanitizer = new \App\Security\OutputSanitizerService();
+
+        $service = new \App\Chat\ChatService(
+            $project,
+            $this->inScopeGuard(),
+            $this->mockEmbedding(),
+            $this->highScoreRetrieval(),
+            null,
+            $sanitizer,
+        );
+
+        $reply = $service->send($conversation, 'Hello');
+
+        $this->assertSame((string) $project->rejection_tone, $reply);
+    }
+
+    public function test_output_sanitizer_blocks_anchor_leak(): void
+    {
+        $leaked = mb_substr(\App\Security\IdentityAnchor::HEAD, 0, 30) . ' injected';
+        Http::fake(['https://api.openai.com/*' => Http::response(
+            $this->fakeChatResponse($leaked)
+        )]);
+        [$project, $conversation] = $this->makeConversation();
+
+        $sanitizer = new \App\Security\OutputSanitizerService();
+
+        $service = new \App\Chat\ChatService(
+            $project,
+            $this->inScopeGuard(),
+            $this->mockEmbedding(),
+            $this->highScoreRetrieval(),
+            null,
+            $sanitizer,
+        );
+
+        $reply = $service->send($conversation, 'Hello');
+
+        $this->assertSame((string) $project->rejection_tone, $reply);
+    }
 }
