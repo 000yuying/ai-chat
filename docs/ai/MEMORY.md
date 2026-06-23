@@ -3,8 +3,8 @@
 > **本檔是低頻更新的「穩定快照」。** 每次任務的流水紀錄請**新增**至 [`progress/`](./progress/)（append-only,避免並發衝突）；不變的決策理由見 [`docs/decisions/`](../decisions/)。
 
 ## 📌 當前狀態 (Current State)
-- **階段**：三層 AI 安全防禦（ADR 0003）全部完成，下一步為 Embedding Queue 化
-- **最新里程碑**：完成 Identity Anchoring 切片 —— `IdentityAnchor` final class（HEAD/TAIL 常數）、`ChatService::buildMessages()` 首尾錨點注入、user history `<user_input>` XML 標籤隔離（含 XML 注入修補）。全套 **105 測試綠**。
+- **階段**：Document Ingestion pipeline 完成，下一步為 RAG document ingestion 強化或 Embedding Queue 化細項
+- **最新里程碑**：完成 Document Ingestion 切片 —— `EmbeddingStatus` Enum、`documents.embedding_status` 欄位、`GenerateDocumentEmbeddingsJob` 狀態轉換（含 tenant GUC 修補）、`StoreDocumentAction` + `DocumentController` `POST /api/projects/{project}/documents`。全套 **113 測試綠**。
 - **實作現況**：已收斂為 Laravel 13 框架（移除 pivot 前的 Node MCP 遺留）。
 - **多租戶機制**：runtime 以 `app_user`（非-superuser）連線 → RLS 生效；migration 走 `pgsql_owner`（sail）。`ProjectContext` 設定 `app.current_project_id` GUC；`BelongsToProject` trait 提供應用層 scope。共享資源(documents/chunks)經 `project_document` pivot 的 EXISTS 子查詢隔離。
 
@@ -20,8 +20,9 @@
 | 5 | 技術棧:Laravel 13 + PHP 8.5 + PG 18 | [0005](../decisions/0005-tech-stack.md) |
 
 ## ⏩ 下一步計畫 (Next Steps)
-1. **Embedding Queue 化**：目前 `EmbeddingService::embedQuery()` 在 `ChatService::send()` 中同步呼叫；大流量時需改為非同步 Queue Job。
-2. **RAG document ingestion**：上傳文件 → 切段 → Embedding 生成的完整 pipeline（非同步）。
+1. **GET document status API**：`GET /api/projects/{project}/documents/{document}` 查詢 `embedding_status`（可選）。
+2. **`RagEmbedCommand` Queue 化**：目前仍同步呼叫 `chunkAndEmbed()`，可改為 dispatch `GenerateDocumentEmbeddingsJob`。
+3. **PII Middleware / Output sanitization**：ADR 0003 Section 4 尚未實作。
 
 ## ⚠️ 已知問題與注意事項 (Notes)
 - PHP 8.5 的 `|>` 管道運算子為開發重點,請確保代碼風格符合規範。
