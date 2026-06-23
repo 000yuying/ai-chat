@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\EmbeddingStatus;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -15,11 +16,14 @@ class Document extends Model
     use HasFactory;
     use HasUuids;
 
-    protected $fillable = ['title', 'source', 'metadata'];
+    protected $fillable = ['title', 'source', 'metadata', 'embedding_status'];
 
     protected function casts(): array
     {
-        return ['metadata' => 'array'];
+        return [
+            'metadata'         => 'array',
+            'embedding_status' => EmbeddingStatus::class,
+        ];
     }
 
     public function chunks(): HasMany
