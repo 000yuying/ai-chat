@@ -16,7 +16,7 @@ final class DocumentController extends Controller
         $validated = $request->validate([
             'title'    => ['required', 'string', 'max:255'],
             'source'   => ['required', 'string'],
-            'priority' => ['sometimes', 'integer'],
+            'priority' => ['sometimes', 'integer', 'min:0'],
         ]);
 
         $document = (new StoreDocumentAction())->execute(

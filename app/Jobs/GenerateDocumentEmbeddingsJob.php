@@ -9,6 +9,7 @@ use App\Exceptions\EmbeddingException;
 use App\Models\Document;
 use App\Models\Project;
 use App\Rag\EmbeddingService;
+use App\Tenancy\ProjectContext;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -33,16 +34,27 @@ class GenerateDocumentEmbeddingsJob implements ShouldQueue
             return;
         }
 
-        $this->document->update(['embedding_status' => EmbeddingStatus::Processing]);
+        $context = app(ProjectContext::class);
+        $context->setProject($this->project);
 
-        (new EmbeddingService($this->project))->chunkAndEmbed($this->document);
-
-        $this->document->update(['embedding_status' => EmbeddingStatus::Completed]);
+        try {
+            $this->document->update(['embedding_status' => EmbeddingStatus::Processing]);
+            (new EmbeddingService($this->project))->chunkAndEmbed($this->document);
+            $this->document->update(['embedding_status' => EmbeddingStatus::Completed]);
+        } finally {
+            $context->forget();
+        }
     }
 
     public function failed(\Throwable $e): void
     {
-        $this->document->update(['embedding_status' => EmbeddingStatus::Failed]);
+        $context = app(ProjectContext::class);
+        $context->setProject($this->project);
+        try {
+            $this->document->update(['embedding_status' => EmbeddingStatus::Failed]);
+        } finally {
+            $context->forget();
+        }
     }
 }
 

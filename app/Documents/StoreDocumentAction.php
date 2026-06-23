@@ -16,20 +16,24 @@ final class StoreDocumentAction
     #[\NoDiscard]
     public function execute(Project $project, string $title, string $source, int $priority = 0): Document
     {
-        $document = Document::create([
-            'title'            => $title,
-            'source'           => $source,
-            'embedding_status' => EmbeddingStatus::Pending,
-        ]);
+        $document = DB::transaction(function () use ($project, $title, $source, $priority): Document {
+            $doc = Document::create([
+                'title'            => $title,
+                'source'           => $source,
+                'embedding_status' => EmbeddingStatus::Pending,
+            ]);
 
-        DB::table('project_document')->insert([
-            'id'          => Str::orderedUuid()->toString(),
-            'project_id'  => $project->id,
-            'document_id' => $document->id,
-            'priority'    => $priority,
-            'created_at'  => now(),
-            'updated_at'  => now(),
-        ]);
+            DB::table('project_document')->insert([
+                'id'          => Str::orderedUuid()->toString(),
+                'project_id'  => $project->id,
+                'document_id' => $doc->id,
+                'priority'    => $priority,
+                'created_at'  => now(),
+                'updated_at'  => now(),
+            ]);
+
+            return $doc;
+        });
 
         GenerateDocumentEmbeddingsJob::dispatch($document, $project);
 
