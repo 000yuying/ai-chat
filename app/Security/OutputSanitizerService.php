@@ -16,6 +16,8 @@ final class OutputSanitizerService
         'base64_decode(',
     ];
 
+    public function __construct(private readonly PiiMaskingService $pii = new PiiMaskingService()) {}
+
     #[\NoDiscard]
     public function check(string $response): ?string
     {
@@ -34,6 +36,7 @@ final class OutputSanitizerService
             }
         }
 
-        return $response;
+        // Strip any PII that leaked into the AI response
+        return $this->pii->mask($response);
     }
 }
