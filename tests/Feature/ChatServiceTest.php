@@ -6,6 +6,8 @@ namespace Tests\Feature;
 
 use App\Chat\ChatService;
 use App\Enums\MessageRole;
+use App\Events\MessageRejected;
+use App\Events\MessageSent;
 use App\Exceptions\ChatException;
 use App\Models\Conversation;
 use App\Models\DocumentChunk;
@@ -15,8 +17,8 @@ use App\Rag\RetrievalService;
 use App\Security\IntentGuardService;
 use App\Tenancy\ProjectContext;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 use Pgvector\Laravel\Vector;
 use Tests\Concerns\RefreshDatabaseForOwner;
 use Tests\TestCase;
@@ -167,7 +169,7 @@ class ChatServiceTest extends TestCase
             $body    = $request->data();
             $system  = $body['messages'][0]['content'] ?? '';
 
-            return $body['model'] === 'gpt-4o-mini'
+            return $body['model'] === 'gpt-4.1-nano'
                 && $body['messages'][0]['role'] === 'system'
                 && str_contains($system, 'You are a helpful assistant.')
                 && $body['messages'][1]['role'] === 'user'
@@ -175,18 +177,20 @@ class ChatServiceTest extends TestCase
         });
     }
 
-    public function test_send_logs_usage(): void
+    public function test_send_dispatches_message_sent_event(): void
     {
         Http::fake(['https://api.openai.com/*' => Http::response($this->fakeChatResponse())]);
-        Log::spy();
         [$project, $conversation] = $this->makeConversation();
+        Event::spy();
 
         (void) $this->makeService($project)->send($conversation, 'Hello');
 
-        Log::shouldHaveReceived('info')
-            ->with('chat.usage', \Mockery::on(
-                fn ($ctx) => isset($ctx['usage'], $ctx['project_id'], $ctx['model'])
-            ));
+        Event::shouldHaveReceived('dispatch')->withArgs(
+            fn ($event) => $event instanceof MessageSent
+                && $event->projectId === $project->id
+                && isset($event->usage['total_tokens'])
+                && $event->model === 'gpt-4.1-nano'
+        );
     }
 
     public function test_send_throws_when_api_key_missing(): void
@@ -363,11 +367,13 @@ class ChatServiceTest extends TestCase
         $this->assertSame('抱歉，我找不到相關資料。', $messages[1]->content);
     }
 
-    public function test_send_rag_rejection_logs_rag_rejected(): void
+    public function test_send_rag_rejection_dispatches_message_rejected_event(): void
     {
         Http::fake();
-        Log::spy();
+        // makeConversation first so BelongsToProject::creating hook fires with real dispatcher,
+        // then spy to capture MessageRejected dispatch during send()
         [$project, $conversation] = $this->makeConversation();
+        Event::spy();
 
         $service = new ChatService(
             $project,
@@ -378,10 +384,11 @@ class ChatServiceTest extends TestCase
 
         (void) $service->send($conversation, 'Hello');
 
-        Log::shouldHaveReceived('info')
-            ->with('chat.rag_rejected', \Mockery::on(
-                fn ($ctx) => isset($ctx['project_id']) && array_key_exists('max_score', $ctx)
-            ));
+        Event::shouldHaveReceived('dispatch')->withArgs(
+            fn ($event) => $event instanceof MessageRejected
+                && $event->projectId === $project->id
+                && $event->reason === 'rag_rejection'
+        );
     }
 
     public function test_send_throws_when_embedding_fails(): void

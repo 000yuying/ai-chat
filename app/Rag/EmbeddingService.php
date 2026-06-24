@@ -63,7 +63,7 @@ class EmbeddingService
     {
         $response = Http::withToken((string) $this->project->openai_api_key)
             ->post('https://api.openai.com/v1/embeddings', [
-                'model' => 'text-embedding-3-small',
+                'model' => (string) config('ai.embedding_model', 'text-embedding-3-small'),
                 'input' => $input,
             ]);
 

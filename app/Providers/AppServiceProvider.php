@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Events\MessageRejected;
+use App\Events\MessageSent;
+use App\Listeners\LogChatEventListener;
 use App\Tenancy\ProjectContext;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -32,5 +36,9 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->isProduction() && config('database.default') !== 'pgsql') {
             throw new \RuntimeException('Production requires DB_CONNECTION=pgsql for RLS to work.');
         }
+
+        $listener = LogChatEventListener::class;
+        Event::listen(MessageSent::class,    [$listener, 'handleSent']);
+        Event::listen(MessageRejected::class, [$listener, 'handleRejected']);
     }
 }
