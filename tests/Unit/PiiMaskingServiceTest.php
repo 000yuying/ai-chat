@@ -14,7 +14,7 @@ class PiiMaskingServiceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->service = new PiiMaskingService();
+        $this->service = new PiiMaskingService;
     }
 
     public function test_masks_taiwan_id_number(): void
@@ -69,5 +69,28 @@ class PiiMaskingServiceTest extends TestCase
     {
         $text = '這段文字沒有任何敏感資訊。';
         $this->assertSame($text, $this->service->mask($text));
+    }
+
+    public function test_strip_for_retrieval_drops_clause_containing_pii(): void
+    {
+        // 「我的 email 是 [Email]」子句被丟棄，只留真正的問句
+        $this->assertSame(
+            '請推薦台北飯店',
+            $this->service->stripForRetrieval('我的 email 是 [Email]，請推薦台北飯店'),
+        );
+    }
+
+    public function test_strip_for_retrieval_keeps_question_when_single_clause_has_pii(): void
+    {
+        // 單一子句同時含 PII 與問句時，退回僅移除 placeholder，不可整句清空
+        $result = $this->service->stripForRetrieval('身份證號 [身分證] 的人可以去澎湖嗎？');
+
+        $this->assertStringNotContainsString('[身分證]', $result);
+        $this->assertStringContainsString('澎湖', $result);
+    }
+
+    public function test_strip_for_retrieval_leaves_clean_text_untouched(): void
+    {
+        $this->assertSame('請推薦台北景點', $this->service->stripForRetrieval('請推薦台北景點'));
     }
 }
