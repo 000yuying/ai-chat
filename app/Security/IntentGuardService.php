@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Log;
 
 class IntentGuardService
 {
-    private const MODEL = 'gpt-4o-mini';
+    private const MODEL = 'gpt-4.1-nano';
 
     public function __construct(private readonly Project $project) {}
 

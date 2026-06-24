@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Log;
 
 class ChatService
 {
-    private const MODEL = 'gpt-4o-mini';
+    private const MODEL = 'gpt-4.1-nano';
 
     public function __construct(
         private readonly Project $project,

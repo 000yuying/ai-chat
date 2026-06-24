@@ -35,7 +35,7 @@ final class StoreDocumentAction
             return $doc;
         });
 
-        GenerateDocumentEmbeddingsJob::dispatch($document, $project);
+        GenerateDocumentEmbeddingsJob::dispatch($document->id, $project->id);
 
         return $document;
     }

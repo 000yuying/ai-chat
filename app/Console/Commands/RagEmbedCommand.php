@@ -25,7 +25,7 @@ class RagEmbedCommand extends Command
             return Command::FAILURE;
         }
 
-        GenerateDocumentEmbeddingsJob::dispatch($document, $project);
+        GenerateDocumentEmbeddingsJob::dispatch($document->id, $project->id);
 
         $this->info("Embedding job dispatched for document {$document->id}.");
 

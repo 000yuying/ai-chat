@@ -14,33 +14,40 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
-use Illuminate\Queue\SerializesModels;
 
 class GenerateDocumentEmbeddingsJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, Queueable;
 
     public int $tries = 3;
 
     public function __construct(
-        public readonly Document $document,
-        public readonly Project  $project,
+        public readonly string $documentId,
+        public readonly string $projectId,
     ) {}
 
     public function handle(): void
     {
-        if ($this->project->openai_api_key === null) {
-            $this->fail(new EmbeddingException("Project {$this->project->id} has no OpenAI API key."));
+        // Resolve Project without RLS (no GUC set yet) via pgsql_owner connection
+        $project = Project::on('pgsql_owner')->findOrFail($this->projectId);
+
+        if ($project->openai_api_key === null) {
+            $this->fail(new EmbeddingException("Project {$project->id} has no OpenAI API key."));
             return;
         }
 
         $context = app(ProjectContext::class);
-        $context->setProject($this->project);
+        $context->setProject($project);
 
         try {
-            $this->document->update(['embedding_status' => EmbeddingStatus::Processing]);
-            (new EmbeddingService($this->project))->chunkAndEmbed($this->document);
-            $this->document->update(['embedding_status' => EmbeddingStatus::Completed]);
+            // GUC is now set; RLS will allow app_user to access the document
+            $document = Document::findOrFail($this->documentId);
+            $document->update(['embedding_status' => EmbeddingStatus::Processing]);
+            (new EmbeddingService($project))->chunkAndEmbed($document);
+            $document->update(['embedding_status' => EmbeddingStatus::Completed]);
+        } catch (\Throwable $e) {
+            Document::find($this->documentId)?->update(['embedding_status' => EmbeddingStatus::Failed]);
+            throw $e;
         } finally {
             $context->forget();
         }
@@ -48,10 +55,15 @@ class GenerateDocumentEmbeddingsJob implements ShouldQueue
 
     public function failed(\Throwable $e): void
     {
+        $project = Project::on('pgsql_owner')->find($this->projectId);
+        if (! $project) {
+            return;
+        }
+
         $context = app(ProjectContext::class);
-        $context->setProject($this->project);
+        $context->setProject($project);
         try {
-            $this->document->update(['embedding_status' => EmbeddingStatus::Failed]);
+            Document::find($this->documentId)?->update(['embedding_status' => EmbeddingStatus::Failed]);
         } finally {
             $context->forget();
         }
