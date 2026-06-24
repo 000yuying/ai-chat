@@ -50,20 +50,43 @@
 
 ## 🚀 快速開始
 
+> **前置需求**：本機已安裝並啟動 Docker。其餘（PHP 8.5 / PG 18 / Redis）皆跑在容器內，本機**不需要**安裝 PHP。
+
 ```bash
-# 複製環境變數
+# 1. 複製環境變數
 cp .env.example .env
 
-# 啟動容器（PHP 8.5 + PG 18 + Redis）
-./vendor/bin/sail up -d
+# 2. Bootstrap vendor（先有蛋問題）
+#    Sail 本身位於 vendor/，全新 clone 時還沒有它，無法直接用 ./vendor/bin/sail。
+#    先用官方 composer image 把依賴裝出來（--no-scripts 跳過需要 PHP 8.5 的腳本）：
+docker run --rm -v "$(pwd)":/app -w /app composer:2 install --ignore-platform-reqs --no-scripts
 
-# 安裝依賴 & 建立資料庫
-./vendor/bin/sail composer install
+# 3. 啟動容器（首次會 build PHP 8.5 image，需數分鐘）
+WWWGROUP=$(id -g) WWWUSER=$(id -u) ./vendor/bin/sail up -d --build
+
+# 4. 補跑 composer 腳本（package discovery）並產生 APP_KEY
+./vendor/bin/sail composer run-script post-autoload-dump
+./vendor/bin/sail artisan key:generate
+
+# 5. 建立資料表
 ./vendor/bin/sail artisan migrate
 
-# 執行測試（113 tests，全綠）
+# 6. 灌入基本範例資料（3 個示範專案：旅遊 / 法律 / 健康飲食）
+./vendor/bin/sail artisan db:seed
+
+# 7. 執行測試（138 tests，全綠）
 ./vendor/bin/sail artisan test
 ```
+
+啟動後：
+
+- App：<http://localhost>（`GET /` 應回 200）
+- API 文件（Swagger）：<http://localhost/api/documentation>
+- 查看 seed 出的專案 ID：`./vendor/bin/sail artisan tinker --execute="App\Models\Project::all(['id','name'])->each(fn(\$p)=>print(\$p->id.'  '.\$p->name.PHP_EOL));"`
+
+> **DB 雙連線**：runtime 走 `app_user`（RLS 生效）、migration 走 owner。本機 Sail 以 `app_user` 作為 bootstrap superuser，故 `.env` 的 `DB_OWNER_*` 已預設指向 `app_user/app_secret`，無需另建 `sail` 角色。Production 的角色拓樸見 [`docker/production/`](./docker/production/)。
+>
+> **AI 功能**：`OPENAI_API_KEY` 留空時，DB / 遷移 / 多數測試仍可運作；實際對話與 embedding 才需要填入金鑰。
 
 ## 📂 專案文檔結構
 
