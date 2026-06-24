@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
-use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
@@ -14,16 +13,16 @@ class DatabaseSeeder extends Seeder
 
     /**
      * Seed the application's database.
+     *
+     * 認證走 project UUID，未使用 Laravel 預設 users 表；且 runtime app_user
+     * 在 RLS 角色模型下無 users_id_seq 權限（序列採逐表授權，見 failed_jobs migration），
+     * 故不 seed 樣板使用者。
      */
     public function run(): void
     {
-        // User::factory(10)->create();
-
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+        $this->call([
+            ProjectSeeder::class,
+            DocumentSeeder::class,
         ]);
-
-        $this->call(ProjectSeeder::class);
     }
 }
