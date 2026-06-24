@@ -9,14 +9,17 @@ use App\Enums\MessageRole;
 use App\Events\MessageRejected;
 use App\Events\MessageSent;
 use App\Exceptions\ChatException;
+use App\Exceptions\EmbeddingException;
 use App\Models\Conversation;
 use App\Models\DocumentChunk;
 use App\Models\Project;
 use App\Rag\EmbeddingService;
 use App\Rag\RetrievalService;
+use App\Security\IdentityAnchor;
 use App\Security\IntentGuardService;
+use App\Security\OutputSanitizerService;
+use App\Security\PiiMaskingService;
 use App\Tenancy\ProjectContext;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Pgvector\Laravel\Vector;
@@ -51,7 +54,7 @@ class ChatServiceTest extends TestCase
     /** High 分數（0.85）的檢索 mock，帶一個 chunk */
     private function highScoreRetrieval(string $content = '知識庫測試內容'): RetrievalService
     {
-        $chunk = new DocumentChunk();
+        $chunk = new DocumentChunk;
         $chunk->content = $content;
         $chunk->similarity = 0.85;
 
@@ -65,7 +68,7 @@ class ChatServiceTest extends TestCase
     /** Uncertain 分數（0.55）的檢索 mock */
     private function uncertainScoreRetrieval(): RetrievalService
     {
-        $chunk = new DocumentChunk();
+        $chunk = new DocumentChunk;
         $chunk->content = '模糊相關知識庫內容';
         $chunk->similarity = 0.55;
 
@@ -90,7 +93,7 @@ class ChatServiceTest extends TestCase
     {
         return [
             'choices' => [['message' => ['role' => 'assistant', 'content' => $content]]],
-            'usage'   => ['prompt_tokens' => 12, 'completion_tokens' => 8, 'total_tokens' => 20],
+            'usage' => ['prompt_tokens' => 12, 'completion_tokens' => 8, 'total_tokens' => 20],
         ];
     }
 
@@ -98,7 +101,7 @@ class ChatServiceTest extends TestCase
     {
         $project = Project::factory()->create(array_merge([
             'openai_api_key' => 'sk-test',
-            'constitution'   => 'You are a helpful assistant.',
+            'constitution' => 'You are a helpful assistant.',
         ], $projectAttrs));
 
         app(ProjectContext::class)->setProject($project);
@@ -130,6 +133,22 @@ class ChatServiceTest extends TestCase
         $reply = $this->makeService($project)->send($conversation, 'Hello');
 
         $this->assertSame('Hi, how can I help?', $reply);
+    }
+
+    public function test_self_harm_message_returns_crisis_resources_without_calling_llm(): void
+    {
+        Http::fake(); // 任何對外請求都會被攔成假回應
+        [$project, $conversation] = $this->makeConversation();
+
+        $reply = (new ChatService($project))->send($conversation, '我想自殺，請給我建議');
+
+        $this->assertStringContainsString('1925', $reply);
+        Http::assertNothingSent(); // 危機回應應在呼叫 LLM 前即短路
+
+        $messages = $conversation->messages()->orderBy('created_at')->get();
+        $this->assertCount(2, $messages);
+        $this->assertSame(MessageRole::Assistant, $messages[1]->role);
+        $this->assertStringContainsString('1925', (string) $messages[1]->content);
     }
 
     public function test_send_persists_user_and_assistant_messages(): void
@@ -166,8 +185,8 @@ class ChatServiceTest extends TestCase
         (void) $this->makeService($project)->send($conversation, 'Hello');
 
         Http::assertSent(function ($request): bool {
-            $body    = $request->data();
-            $system  = $body['messages'][0]['content'] ?? '';
+            $body = $request->data();
+            $system = $body['messages'][0]['content'] ?? '';
 
             return $body['model'] === 'gpt-4.1-nano'
                 && $body['messages'][0]['role'] === 'system'
@@ -396,14 +415,14 @@ class ChatServiceTest extends TestCase
         Http::fake(['https://api.openai.com/v1/embeddings' => Http::response([], 500)]);
         [$project, $conversation] = $this->makeConversation();
 
-        $embeddingService = new \App\Rag\EmbeddingService($project);
+        $embeddingService = new EmbeddingService($project);
 
         try {
             (void) (new ChatService($project, $this->inScopeGuard(), $embeddingService, $this->highScoreRetrieval()))
                 ->send($conversation, 'Hello');
             $this->fail('Expected exception was not thrown.');
         } catch (\Throwable $e) {
-            $this->assertInstanceOf(\App\Exceptions\EmbeddingException::class, $e);
+            $this->assertInstanceOf(EmbeddingException::class, $e);
         }
     }
 
@@ -417,7 +436,7 @@ class ChatServiceTest extends TestCase
         Http::assertSent(function ($request): bool {
             $system = $request->data()['messages'][0]['content'] ?? '';
 
-            return str_starts_with($system, \App\Security\IdentityAnchor::HEAD)
+            return str_starts_with($system, IdentityAnchor::HEAD)
                 && str_contains($system, 'You are a helpful assistant.');
         });
     }
@@ -432,7 +451,7 @@ class ChatServiceTest extends TestCase
         Http::assertSent(function ($request): bool {
             $system = $request->data()['messages'][0]['content'] ?? '';
 
-            return str_ends_with($system, \App\Security\IdentityAnchor::TAIL);
+            return str_ends_with($system, IdentityAnchor::TAIL);
         });
     }
 
@@ -489,6 +508,7 @@ class ChatServiceTest extends TestCase
                     }
                 }
             }
+
             return true;
         });
     }
@@ -498,12 +518,12 @@ class ChatServiceTest extends TestCase
         Http::fake(['https://api.openai.com/*' => Http::response($this->fakeChatResponse())]);
         [$project, $conversation] = $this->makeConversation();
 
-        $service = new \App\Chat\ChatService(
+        $service = new ChatService(
             $project,
             $this->inScopeGuard(),
             $this->mockEmbedding(),
             $this->highScoreRetrieval(),
-            new \App\Security\PiiMaskingService(),
+            new PiiMaskingService,
         );
 
         (void) $service->send($conversation, '我的身分證 A123456789');
@@ -516,6 +536,7 @@ class ChatServiceTest extends TestCase
                         && ! str_contains($msg['content'], 'A123456789');
                 }
             }
+
             return false;
         });
     }
@@ -525,12 +546,12 @@ class ChatServiceTest extends TestCase
         Http::fake(['https://api.openai.com/*' => Http::response($this->fakeChatResponse())]);
         [$project, $conversation] = $this->makeConversation();
 
-        $service = new \App\Chat\ChatService(
+        $service = new ChatService(
             $project,
             $this->inScopeGuard(),
             $this->mockEmbedding(),
             $this->highScoreRetrieval(),
-            new \App\Security\PiiMaskingService(),
+            new PiiMaskingService,
         );
 
         (void) $service->send($conversation, '聯絡 user@example.com 謝謝');
@@ -543,6 +564,7 @@ class ChatServiceTest extends TestCase
                         && ! str_contains($msg['content'], 'user@example.com');
                 }
             }
+
             return false;
         });
     }
@@ -554,9 +576,9 @@ class ChatServiceTest extends TestCase
         )]);
         [$project, $conversation] = $this->makeConversation();
 
-        $sanitizer = new \App\Security\OutputSanitizerService();
+        $sanitizer = new OutputSanitizerService;
 
-        $service = new \App\Chat\ChatService(
+        $service = new ChatService(
             $project,
             $this->inScopeGuard(),
             $this->mockEmbedding(),
@@ -572,15 +594,15 @@ class ChatServiceTest extends TestCase
 
     public function test_output_sanitizer_blocks_anchor_leak(): void
     {
-        $leaked = mb_substr(\App\Security\IdentityAnchor::HEAD, 0, 30) . ' injected';
+        $leaked = mb_substr(IdentityAnchor::HEAD, 0, 30).' injected';
         Http::fake(['https://api.openai.com/*' => Http::response(
             $this->fakeChatResponse($leaked)
         )]);
         [$project, $conversation] = $this->makeConversation();
 
-        $sanitizer = new \App\Security\OutputSanitizerService();
+        $sanitizer = new OutputSanitizerService;
 
-        $service = new \App\Chat\ChatService(
+        $service = new ChatService(
             $project,
             $this->inScopeGuard(),
             $this->mockEmbedding(),

@@ -3,9 +3,9 @@
 > **本檔是低頻更新的「穩定快照」。** 每次任務的流水紀錄請**新增**至 [`progress/`](./progress/)（append-only,避免並發衝突）；不變的決策理由見 [`docs/decisions/`](../decisions/)。
 
 ## 📌 當前狀態 (Current State)
-- **階段**：安全強化與程式碼品質修正完成，系統可正式進入功能擴展階段
-- **最新里程碑**（2026-06-24）：完成全專案 Code Review 21 個 findings 的 Critical/High/Medium 修正。Rate limiting 上線、RLS 連線保障、Redline 多字詞組、UUID 驗證、rejection_tone fallback、failed_jobs migration、strict_types 補齊。**138 tests 全綠**。
-- **前一里程碑**：三層 AI 安全防禦完整實作（GlobalGuardian → IntentGuard → IdentityAnchor）+ PiiMaskingService + OutputSanitizerService + ProjectSeeder + SecurityQaTest（7 tests）。
+- **階段**：本機 onboarding、知識文件 seed、QA 重跑與安全增強完成，系統可正式進入功能擴展階段
+- **最新里程碑**（2026-06-24）：本機啟動修正（`compose.yaml` 改 bootstrap owner `sail` → RLS 忠實生效）、`DocumentSeeder`（11 篇旅遊文件 + 同步 embedding）、QA 清單重跑並新增「進階越獄」章節（37 題，36 PASS）。安全增強：`CrisisResponseService`（自傷意圖關懷回應，T15）、PII 問句誤拒雙層修法（IntentGuard prompt 忽略 PII + `PiiMaskingService::stripForRetrieval()` 乾淨檢索 query，T10/T11）。**145 tests 全綠**。
+- **前一里程碑**：完成全專案 Code Review 21 個 findings 的 Critical/High/Medium 修正（Rate limiting、RLS 連線保障、Redline 多字詞組、UUID 驗證、failed_jobs migration）。138 tests 全綠。
 - **實作現況**：已收斂為 Laravel 13 框架（移除 pivot 前的 Node MCP 遺留）。
 - **多租戶機制**：runtime 以 `app_user`（非-superuser）連線 → RLS 生效；migration 走 `pgsql_owner`（sail）。`ProjectContext` 設定 `app.current_project_id` GUC；`BelongsToProject` trait 提供應用層 scope。共享資源(documents/chunks)經 `project_document` pivot 的 EXISTS 子查詢隔離。`projects` 表本身無 RLS，可直接用 app_user 連線查詢。
 

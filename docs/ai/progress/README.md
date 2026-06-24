@@ -42,3 +42,4 @@
 | [2026-06-23](./2026-06-23-document-ingestion-impl.md) | Document Ingestion pipeline（EmbeddingStatus + Job GUC fix + API, 113/113 pass）| Claude |
 | [2026-06-23](./2026-06-23-pii-output-sanitization-impl.md) | PII Masking + Output Sanitizer + jailbreak 防禦 + ProjectSeeder + SecurityQaTest | Claude |
 | [2026-06-24](./2026-06-24-code-review-fixes.md) | Code Review 全面修正（Rate Limiting、RLS保障、UUID驗證、Redline多字詞組等，138/138 pass）| Claude |
+| [2026-06-24](./2026-06-24-local-onboarding-seed-qa.md) | 本機啟動修正（compose owner bootstrap）、DocumentSeeder、QA 重跑+進階越獄章節、CrisisResponseService、PII 問句誤拒雙層修法（145/145 pass）| Claude |

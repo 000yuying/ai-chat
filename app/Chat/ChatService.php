@@ -10,9 +10,11 @@ use App\Events\MessageRejected;
 use App\Events\MessageSent;
 use App\Exceptions\ChatException;
 use App\Models\Conversation;
+use App\Models\DocumentChunk;
 use App\Models\Project;
 use App\Rag\EmbeddingService;
 use App\Rag\RetrievalService;
+use App\Security\CrisisResponseService;
 use App\Security\IdentityAnchor;
 use App\Security\IntentGuardService;
 use App\Security\OutputSanitizerService;
@@ -31,6 +33,7 @@ class ChatService
         private readonly ?RetrievalService $retrieval = null,
         private readonly ?PiiMaskingService $piiMasking = null,
         private readonly ?OutputSanitizerService $outputSanitizer = null,
+        private readonly ?CrisisResponseService $crisisResponse = null,
     ) {
         $this->model = (string) config('ai.chat_model', 'gpt-4.1-nano');
     }
@@ -47,14 +50,34 @@ class ChatService
             throw ChatException::notConfigured();
         }
 
-        $piiService = $this->piiMasking ?? new PiiMaskingService();
+        // 全域安全網：偵測自傷／自殺意圖時，以關懷與求助專線回應，優先於制式拒答。
+        $crisis = $this->crisisResponse ?? new CrisisResponseService;
+        if ($crisis->detect($userMessage)) {
+            $conversation->messages()->create([
+                'role' => MessageRole::User,
+                'content' => $userMessage,
+            ]);
+
+            MessageRejected::dispatch($this->project->id, 'crisis_intervention');
+
+            $careMessage = $crisis->message();
+            $conversation->messages()->create([
+                'role' => MessageRole::Assistant,
+                'content' => $careMessage,
+                'usage' => null,
+            ]);
+
+            return $careMessage;
+        }
+
+        $piiService = $this->piiMasking ?? new PiiMaskingService;
         $userMessage = $piiService->mask($userMessage);
 
         $guard = $this->intentGuard ?? new IntentGuardService($this->project);
 
         if (! $guard->isInScope($userMessage)) {
             $conversation->messages()->create([
-                'role'    => MessageRole::User,
+                'role' => MessageRole::User,
                 'content' => $userMessage,
             ]);
 
@@ -64,10 +87,12 @@ class ChatService
         }
 
         $embeddingService = $this->embedding ?? new EmbeddingService($this->project);
-        $retrievalService = $this->retrieval ?? new RetrievalService();
+        $retrievalService = $this->retrieval ?? new RetrievalService;
 
-        $vector  = $embeddingService->embedQuery($userMessage);
-        $chunks  = $retrievalService->search($vector);
+        // 以「乾淨」query（移除含 PII 的子句）做檢索，避免 PII 雜訊拉低相似度而誤拒。
+        $retrievalQuery = $piiService->stripForRetrieval($userMessage);
+        $vector = $embeddingService->embedQuery($retrievalQuery);
+        $chunks = $retrievalService->search($vector);
         $maxScore = $retrievalService->maxScore($chunks);
 
         $tier = ReplyTier::classify(
@@ -78,7 +103,7 @@ class ChatService
 
         if ($tier === ReplyTier::Rejection) {
             $conversation->messages()->create([
-                'role'    => MessageRole::User,
+                'role' => MessageRole::User,
                 'content' => $userMessage,
             ]);
 
@@ -88,7 +113,7 @@ class ChatService
         }
 
         $conversation->messages()->create([
-            'role'    => MessageRole::User,
+            'role' => MessageRole::User,
             'content' => $userMessage,
         ]);
 
@@ -96,7 +121,7 @@ class ChatService
 
         $response = Http::withToken((string) $this->project->openai_api_key)
             ->post('https://api.openai.com/v1/chat/completions', [
-                'model'    => $this->model,
+                'model' => $this->model,
                 'messages' => $payloadMessages,
             ]);
 
@@ -120,7 +145,7 @@ class ChatService
 
         $reply = (string) $data['choices'][0]['message']['content'];
 
-        $sanitizer = $this->outputSanitizer ?? new OutputSanitizerService();
+        $sanitizer = $this->outputSanitizer ?? new OutputSanitizerService;
         $sanitized = $sanitizer->check($reply);
 
         if ($sanitized === null) {
@@ -133,9 +158,9 @@ class ChatService
         $usage = $data['usage'] ?? null;
 
         $conversation->messages()->create([
-            'role'    => MessageRole::Assistant,
+            'role' => MessageRole::Assistant,
             'content' => $reply,
-            'usage'   => $usage,
+            'usage' => $usage,
         ]);
 
         MessageSent::dispatch($this->project->id, $this->model, $usage ?? []);
@@ -153,9 +178,9 @@ class ChatService
         $rejection = $this->getRejectionTone();
 
         $conversation->messages()->create([
-            'role'    => MessageRole::Assistant,
+            'role' => MessageRole::Assistant,
             'content' => $rejection,
-            'usage'   => null,
+            'usage' => null,
         ]);
 
         return $rejection;
@@ -164,7 +189,7 @@ class ChatService
     /**
      * 組 OpenAI messages 陣列：身分錨點 + constitution + RAG 上下文（依 tier）+ 對話歷史。
      *
-     * @param  Collection<int, \App\Models\DocumentChunk>  $chunks
+     * @param  Collection<int, DocumentChunk>  $chunks
      * @return array<int, array{role: string, content: string}>
      */
     private function buildMessages(Conversation $conversation, ReplyTier $tier, Collection $chunks): array
@@ -172,8 +197,8 @@ class ChatService
         $constitution = (string) $this->project->constitution;
 
         if ($chunks->isNotEmpty()) {
-            $chunksText    = $chunks->map(fn ($c) => (string) $c->content)->implode("\n\n---\n\n");
-            $constitution .= "\n\n以下是與問題相關的知識庫內容：\n" . $chunksText;
+            $chunksText = $chunks->map(fn ($c) => (string) $c->content)->implode("\n\n---\n\n");
+            $constitution .= "\n\n以下是與問題相關的知識庫內容：\n".$chunksText;
         }
 
         if ($tier === ReplyTier::Uncertain) {
@@ -198,7 +223,7 @@ class ChatService
             }
 
             $messages[] = [
-                'role'    => $message->role->value,
+                'role' => $message->role->value,
                 'content' => $content,
             ];
         }
