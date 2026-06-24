@@ -40,3 +40,5 @@
 | [2026-06-23](./2026-06-23-tiered-reply-impl.md) | 三段式回覆 + RAG 檢索注入（Task 1–2, 101/101 pass）| Claude |
 | [2026-06-23](./2026-06-23-identity-anchoring-impl.md) | Identity Anchoring 第三層安全（首尾錨點 + XML 隔離, 105/105 pass）| Claude |
 | [2026-06-23](./2026-06-23-document-ingestion-impl.md) | Document Ingestion pipeline（EmbeddingStatus + Job GUC fix + API, 113/113 pass）| Claude |
+| [2026-06-23](./2026-06-23-pii-output-sanitization-impl.md) | PII Masking + Output Sanitizer + jailbreak 防禦 + ProjectSeeder + SecurityQaTest | Claude |
+| [2026-06-24](./2026-06-24-code-review-fixes.md) | Code Review 全面修正（Rate Limiting、RLS保障、UUID驗證、Redline多字詞組等，138/138 pass）| Claude |
