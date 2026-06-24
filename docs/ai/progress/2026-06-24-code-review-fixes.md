@@ -64,3 +64,42 @@
 - Form Request / API Resource 引入
 - PHP 8.5 `|>` pipe operator 示範
 - RetrievalService constructor promotion（低優先）
+
+---
+
+## 補充（同日 — Low/Info 修正）
+
+**Git Commit**: `e9d7fe7` feat(quality): Low/Info code review 修正 — config 化、Events、pipe operator
+
+### Low 修正
+- **`config/ai.php` 新增**：`chat_model`、`embedding_model`、`identity_anchor_head/tail`，三個 AI 相關設定值從 hardcoded 移至 env-backed config。
+- **EmbeddingService**：model 改讀 `config('ai.embedding_model')`。
+- **ChatService**：model 改讀 `config('ai.chat_model')`（同步修正殘留的 `gpt-4o-mini` → `gpt-4.1-nano`）。
+- **IdentityAnchor**：新增 `head()`/`tail()` 靜態方法（config 覆寫，空值 fallback 至常數），`buildMessages()` 改呼叫這兩個方法。
+
+### Info 修正 — PHP 8.5 pipe operator 示範
+- `IdentityAnchor::wrap()` 示範 `|>` pipe：`$constitution |> (fn($c) => trim($c)) |> (fn($c) => self::head().$c.self::tail())`。
+- `buildMessages()` 改呼叫 `IdentityAnchor::wrap($constitution)` — pipe 邏輯封裝於此。
+
+### Info 修正 — Event/Observer
+- 新增 `app/Events/MessageSent.php`（`projectId`, `model`, `usage`）
+- 新增 `app/Events/MessageRejected.php`（`projectId`, `reason`, `ragScore`）
+- 新增 `app/Listeners/LogChatEventListener.php`（`handleSent` + `handleRejected`）
+- `AppServiceProvider::boot()` 登錄 event → listener 綁定
+- `ChatService`：4 處 `Log::info/warning` 全部改為 `MessageRejected::dispatch()` / `MessageSent::dispatch()`，副作用分離
+
+### 測試修正
+- `ChatServiceTest`：`test_send_logs_usage` → `test_send_dispatches_message_sent_event`（改用 `Event::spy()`）
+- `ChatServiceTest`：`test_send_rag_rejection_logs_rag_rejected` → `test_send_rag_rejection_dispatches_message_rejected_event`（改用 `Event::spy()`）
+- **138 tests，全部通過** ✅
+
+### 修改檔案
+- `config/ai.php`（新增）
+- `app/Events/MessageSent.php`（新增）
+- `app/Events/MessageRejected.php`（新增）
+- `app/Listeners/LogChatEventListener.php`（新增）
+- `app/Security/IdentityAnchor.php`
+- `app/Rag/EmbeddingService.php`
+- `app/Chat/ChatService.php`
+- `app/Providers/AppServiceProvider.php`
+- `tests/Feature/ChatServiceTest.php`
