@@ -42,8 +42,8 @@ class RagRlsIsolationTest extends TestCase
         $chunkId = (string) Str::uuid();
 
         DB::insert(
-            'insert into documents (id,title,metadata,created_at,updated_at) values (?,?,?,now(),now())',
-            [$docId, 'doc-'.$slug, '{}'],
+            'insert into documents (id,title,metadata,source,created_at,updated_at) values (?,?,?,?,now(),now())',
+            [$docId, 'doc-'.$slug, '{}', 'test'],
         );
         DB::insert(
             'insert into document_chunks (id,document_id,chunk_index,content,created_at,updated_at)
@@ -131,7 +131,7 @@ class RagRlsIsolationTest extends TestCase
              values (?,?,?,?,?,?,?,now(),now())',
             [$projectId, 'x', 'x', '', '', '{}', true],
         );
-        $owner->insert('insert into documents (id,title,metadata,created_at,updated_at) values (?,?,?,now(),now())', [$docId, 'd', '{}']);
+        $owner->insert('insert into documents (id,title,metadata,source,created_at,updated_at) values (?,?,?,?,now(),now())', [$docId, 'd', '{}', 'test']);
         $owner->insert('insert into document_chunks (id,document_id,chunk_index,content,created_at,updated_at) values (?,?,?,?,now(),now())', [$chunkId, $docId, 0, 'c']);
         $owner->insert('insert into project_document (id,project_id,document_id,priority,created_at,updated_at) values (?,?,?,?,now(),now())', [(string) Str::uuid(), $projectId, $docId, 0]);
 

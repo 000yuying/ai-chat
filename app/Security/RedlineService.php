@@ -13,15 +13,16 @@ class RedlineService
 
     public function check(string $text): bool
     {
-        $words = preg_split('/\s+/', trim(strtolower($text)), -1, PREG_SPLIT_NO_EMPTY);
-
-        if (empty($words)) {
+        if (trim($text) === '') {
             return false;
         }
 
         try {
-            foreach ($words as $word) {
-                if (Redis::sismember(self::REDIS_KEY, $word)) {
+            $keywords = Redis::smembers(self::REDIS_KEY);
+            $lowerText = mb_strtolower($text);
+
+            foreach ($keywords as $keyword) {
+                if (str_contains($lowerText, mb_strtolower($keyword))) {
                     return true;
                 }
             }

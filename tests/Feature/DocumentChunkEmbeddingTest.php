@@ -28,7 +28,7 @@ class DocumentChunkEmbeddingTest extends TestCase
     public function test_embedding_round_trips_as_vector(): void
     {
         // 走 owner 連線：繞過 RLS，純測 cast
-        $doc = Document::on('pgsql_owner')->create(['title' => 't']);
+        $doc = Document::on('pgsql_owner')->create(['title' => 't', 'source' => 'test source']);
         $chunk = DocumentChunk::on('pgsql_owner')->create([
             'document_id' => $doc->id,
             'chunk_index' => 0,

@@ -46,7 +46,7 @@ class RetrievalServiceTest extends TestCase
         DB::statement("set app.current_project_id = '{$projectId}'");
         $docId = (string) Str::uuid();
         $chunkId = (string) Str::uuid();
-        DB::insert('insert into documents (id,title,metadata,created_at,updated_at) values (?,?,?,now(),now())', [$docId, 'd', '{}']);
+        DB::insert('insert into documents (id,title,metadata,source,created_at,updated_at) values (?,?,?,?,now(),now())', [$docId, 'd', '{}', 'test']);
         DB::insert(
             'insert into document_chunks (id,document_id,chunk_index,content,embedding,created_at,updated_at)
              values (?,?,?,?,?::vector,now(),now())',

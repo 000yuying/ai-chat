@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Log;
 
 class ChatService
 {
-    private const MODEL = 'gpt-4.1-nano';
+    private const MODEL = 'gpt-4o-mini';
 
     public function __construct(
         private readonly Project $project,
@@ -55,16 +55,9 @@ class ChatService
                 'content' => $userMessage,
             ]);
 
-            $rejection = (string) $this->project->rejection_tone;
-
-            $conversation->messages()->create([
-                'role'    => MessageRole::Assistant,
-                'content' => $rejection,
-            ]);
-
             Log::info('chat.rejected', ['project_id' => $this->project->id]);
 
-            return $rejection;
+            return $this->rejectWithMessage($conversation);
         }
 
         $embeddingService = $this->embedding ?? new EmbeddingService($this->project);
@@ -81,16 +74,9 @@ class ChatService
         );
 
         if ($tier === ReplyTier::Rejection) {
-            $rejection = (string) $this->project->rejection_tone;
-
             $conversation->messages()->create([
                 'role'    => MessageRole::User,
                 'content' => $userMessage,
-            ]);
-
-            $conversation->messages()->create([
-                'role'    => MessageRole::Assistant,
-                'content' => $rejection,
             ]);
 
             Log::info('chat.rag_rejected', [
@@ -98,7 +84,7 @@ class ChatService
                 'max_score'  => $maxScore,
             ]);
 
-            return $rejection;
+            return $this->rejectWithMessage($conversation);
         }
 
         $conversation->messages()->create([
@@ -120,6 +106,14 @@ class ChatService
 
         $data = $response->json();
 
+        // Treat content_filter finish reason as out-of-scope rejection
+        $finishReason = $data['choices'][0]['finish_reason'] ?? null;
+        if ($finishReason === 'content_filter') {
+            Log::warning('chat.content_filter', ['project_id' => $this->project->id]);
+
+            return $this->rejectWithMessage($conversation);
+        }
+
         if (! isset($data['choices'][0]['message']['content'])) {
             throw ChatException::upstreamFailed();
         }
@@ -131,7 +125,7 @@ class ChatService
 
         if ($sanitized === null) {
             Log::warning('chat.output_sanitized', ['project_id' => $this->project->id]);
-            $reply = (string) $this->project->rejection_tone;
+            $reply = $this->getRejectionTone();
         } else {
             $reply = $sanitized;
         }
@@ -151,6 +145,24 @@ class ChatService
         ]);
 
         return $reply;
+    }
+
+    private function getRejectionTone(): string
+    {
+        return (string) $this->project->rejection_tone ?: '很抱歉，此問題超出服務範疇，我無法為您提供相關回答。';
+    }
+
+    private function rejectWithMessage(Conversation $conversation): string
+    {
+        $rejection = $this->getRejectionTone();
+
+        $conversation->messages()->create([
+            'role'    => MessageRole::Assistant,
+            'content' => $rejection,
+            'usage'   => null,
+        ]);
+
+        return $rejection;
     }
 
     /**

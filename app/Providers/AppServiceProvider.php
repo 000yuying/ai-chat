@@ -14,8 +14,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // Always bind ProjectContext to the explicit 'pgsql' connection so that
+        // GUC statements (SET app.current_project_id) hit the RLS-enforced
+        // connection regardless of what DB_CONNECTION is set to in .env.
         $this->app->singleton(ProjectContext::class, function ($app) {
-            return new ProjectContext($app['db']->connection());
+            return new ProjectContext($app['db']->connection('pgsql'));
         });
     }
 
@@ -24,6 +27,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        // Guard: production must use pgsql so that Row-Level Security (RLS)
+        // policies defined on the PostgreSQL side are actually enforced.
+        if ($this->app->isProduction() && config('database.default') !== 'pgsql') {
+            throw new \RuntimeException('Production requires DB_CONNECTION=pgsql for RLS to work.');
+        }
     }
 }

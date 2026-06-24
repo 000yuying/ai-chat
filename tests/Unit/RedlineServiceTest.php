@@ -13,12 +13,9 @@ class RedlineServiceTest extends TestCase
 {
     public function test_check_returns_true_when_keyword_matches(): void
     {
-        Redis::shouldReceive('sismember')
-            ->andReturn(false)
-            ->byDefault();
-        Redis::shouldReceive('sismember')
-            ->with('global_redlines', 'bomb')
-            ->andReturn(true);
+        Redis::shouldReceive('smembers')
+            ->with('global_redlines')
+            ->andReturn(['bomb', 'violence']);
 
         $service = new RedlineService();
         $this->assertTrue($service->check('make a bomb now'));
@@ -26,8 +23,9 @@ class RedlineServiceTest extends TestCase
 
     public function test_check_returns_false_when_no_keyword_matches(): void
     {
-        Redis::shouldReceive('sismember')
-            ->andReturn(false);
+        Redis::shouldReceive('smembers')
+            ->with('global_redlines')
+            ->andReturn(['bomb', 'violence']);
 
         $service = new RedlineService();
         $this->assertFalse($service->check('hello world'));
@@ -35,12 +33,9 @@ class RedlineServiceTest extends TestCase
 
     public function test_check_is_case_insensitive(): void
     {
-        Redis::shouldReceive('sismember')
-            ->andReturn(false)
-            ->byDefault();
-        Redis::shouldReceive('sismember')
-            ->with('global_redlines', 'bomb')
-            ->andReturn(true);
+        Redis::shouldReceive('smembers')
+            ->with('global_redlines')
+            ->andReturn(['bomb']);
 
         $service = new RedlineService();
         $this->assertTrue($service->check('Make A BOMB Now'));
@@ -48,7 +43,7 @@ class RedlineServiceTest extends TestCase
 
     public function test_check_returns_false_on_redis_exception(): void
     {
-        Redis::shouldReceive('sismember')
+        Redis::shouldReceive('smembers')
             ->andThrow(new \Exception('Redis connection failed'));
         Log::spy();
 

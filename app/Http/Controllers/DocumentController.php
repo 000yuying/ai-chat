@@ -29,12 +29,18 @@ final class DocumentController extends Controller
             new OA\Response(response: 404, description: 'Document 不存在'),
         ],
     )]
-    public function show(Project $project, Document $document): JsonResponse
+    public function show(Project $project, string $document): JsonResponse
     {
+        abort_unless(\Illuminate\Support\Str::isUuid($document), 404);
+        // GUC is already set by project.context middleware; model binding would run before it
+        $doc = Document::whereHas('projects', fn ($q) => $q->where('projects.id', $project->id))
+            ->where('id', $document)
+            ->firstOrFail();
+
         return response()->json([
-            'id'               => $document->id,
-            'title'            => $document->title,
-            'embedding_status' => $document->embedding_status->value,
+            'id'               => $doc->id,
+            'title'            => $doc->title,
+            'embedding_status' => $doc->embedding_status->value,
         ]);
     }
 

@@ -60,7 +60,7 @@ class IntentGuardServiceTest extends TestCase
         Http::assertSent(function ($request): bool {
             $body = $request->data();
 
-            return $body['model'] === 'gpt-4o-mini'
+            return $body['model'] === 'gpt-4.1-nano'
                 && $body['response_format']['type'] === 'json_object'
                 && str_contains($body['messages'][0]['content'], '產品售後與保固')
                 && $body['messages'][1]['content'] === '我的保固還有效嗎';

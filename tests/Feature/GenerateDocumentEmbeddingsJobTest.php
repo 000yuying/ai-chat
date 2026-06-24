@@ -52,7 +52,7 @@ class GenerateDocumentEmbeddingsJobTest extends TestCase
             'https://api.openai.com/v1/embeddings' => Http::response($this->fakeEmbeddingResponse()),
         ]);
 
-        (new GenerateDocumentEmbeddingsJob($document, $project))->handle();
+        (new GenerateDocumentEmbeddingsJob($document->id, $project->id))->handle();
 
         // Re-set GUC: handle() calls forget() at end, so refresh() needs tenant context
         DB::statement("set app.current_project_id = '{$project->id}'");
@@ -73,7 +73,7 @@ class GenerateDocumentEmbeddingsJobTest extends TestCase
             'https://api.openai.com/v1/embeddings' => Http::response([], 500),
         ]);
 
-        $job = new GenerateDocumentEmbeddingsJob($document, $project);
+        $job = new GenerateDocumentEmbeddingsJob($document->id, $project->id);
 
         try {
             $job->handle();
@@ -113,7 +113,7 @@ class GenerateDocumentEmbeddingsJobTest extends TestCase
         ]);
 
         // Job must set its own project context — no manual GUC setup here
-        (new GenerateDocumentEmbeddingsJob($document, $project))->handle();
+        (new GenerateDocumentEmbeddingsJob($document->id, $project->id))->handle();
 
         // Re-set GUC after job's forget(), so refresh() can find the record
         DB::statement("set app.current_project_id = '{$project->id}'");
@@ -132,7 +132,7 @@ class GenerateDocumentEmbeddingsJobTest extends TestCase
 
         Http::fake();
 
-        (new GenerateDocumentEmbeddingsJob($document, $project))->handle();
+        (new GenerateDocumentEmbeddingsJob($document->id, $project->id))->handle();
 
         Http::assertNothingSent();
         $document->refresh();

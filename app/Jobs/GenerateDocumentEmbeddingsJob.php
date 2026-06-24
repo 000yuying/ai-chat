@@ -28,8 +28,8 @@ class GenerateDocumentEmbeddingsJob implements ShouldQueue
 
     public function handle(): void
     {
-        // Resolve Project without RLS (no GUC set yet) via pgsql_owner connection
-        $project = Project::on('pgsql_owner')->findOrFail($this->projectId);
+        // projects table has no RLS — app_user can query it directly
+        $project = Project::findOrFail($this->projectId);
 
         if ($project->openai_api_key === null) {
             $this->fail(new EmbeddingException("Project {$project->id} has no OpenAI API key."));
@@ -55,7 +55,7 @@ class GenerateDocumentEmbeddingsJob implements ShouldQueue
 
     public function failed(\Throwable $e): void
     {
-        $project = Project::on('pgsql_owner')->find($this->projectId);
+        $project = Project::find($this->projectId);
         if (! $project) {
             return;
         }

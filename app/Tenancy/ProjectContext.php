@@ -24,6 +24,7 @@ class ProjectContext
         $this->connection->statement("set app.current_project_id = '{$id}'");
     }
 
+    #[\NoDiscard]
     public function currentId(): ?string
     {
         return $this->projectId;

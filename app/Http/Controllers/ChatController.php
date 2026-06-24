@@ -74,17 +74,19 @@ class ChatController extends Controller
                 content: new OA\JsonContent(ref: '#/components/schemas/ValidationError')),
         ],
     )]
-    public function sendMessage(Project $project, Conversation $conversation, Request $request): JsonResponse
+    public function sendMessage(Project $project, string $conversation, Request $request): JsonResponse
     {
-        if ($conversation->project_id !== $project->id) {
-            abort(404);
-        }
+        abort_unless(\Illuminate\Support\Str::isUuid($conversation), 404);
+        // GUC is already set by project.context middleware; model binding would run before it
+        $conv = Conversation::where('id', $conversation)
+            ->where('project_id', $project->id)
+            ->firstOrFail();
 
         $validated = $request->validate([
             'message' => ['required', 'string'],
         ]);
 
-        $reply = (new ChatService($project))->send($conversation, $validated['message']);
+        $reply = (new ChatService($project))->send($conv, $validated['message']);
 
         return response()->json(['reply' => $reply]);
     }
