@@ -22,7 +22,7 @@ class DocumentTest extends TestCase
         $this->assertSame('7', $doc->id[14]); // UUIDv7 版本碼
         $this->assertIsArray($doc->metadata);
         $this->assertSame('zh-TW', $doc->metadata['lang']);
-        $this->assertNull($doc->source);
+        $this->assertNotEmpty($doc->source);
     }
 
     public function test_embedding_dimensions_config_default(): void

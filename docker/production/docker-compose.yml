@@ -1,0 +1,106 @@
+services:
+  app:
+    image: ${DOCKER_IMAGE:-ghcr.io/menai/ai-chat}:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Runtime 連線（app_user，RLS 生效）
+      DB_CONNECTION: pgsql
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE}
+      DB_USERNAME: app_user
+      DB_PASSWORD: ${APP_USER_PASSWORD}
+      # Migration 連線（superuser，有建表/RLS 定義權限）
+      DB_OWNER_HOST: db
+      DB_OWNER_PORT: 5432
+      DB_OWNER_DATABASE: ${DB_DATABASE}
+      DB_OWNER_USERNAME: ${DB_USERNAME:-postgres}
+      DB_OWNER_PASSWORD: ${DB_PASSWORD}
+      # Redis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    ports:
+      - "80:80"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - storage_data:/app/storage/app
+    networks:
+      - backend
+
+  queue:
+    image: ${DOCKER_IMAGE:-ghcr.io/menai/ai-chat}:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    command: ["php", "artisan", "queue:work", "--sleep=3", "--tries=3", "--max-time=3600"]
+    env_file: .env
+    environment:
+      DB_CONNECTION: pgsql
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE}
+      DB_USERNAME: app_user
+      DB_PASSWORD: ${APP_USER_PASSWORD}
+      DB_OWNER_HOST: db
+      DB_OWNER_PORT: 5432
+      DB_OWNER_DATABASE: ${DB_DATABASE}
+      DB_OWNER_USERNAME: ${DB_USERNAME:-postgres}
+      DB_OWNER_PASSWORD: ${DB_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - storage_data:/app/storage/app
+    networks:
+      - backend
+
+  db:
+    image: pgvector/pgvector:pg18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE}
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      APP_USER_PASSWORD: ${APP_USER_PASSWORD}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-postgres} -d ${DB_DATABASE}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - backend
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --save 60 1 --loglevel warning
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - backend
+
+volumes:
+  pg_data:
+  redis_data:
+  storage_data:
+
+networks:
+  backend:
+    driver: bridge

@@ -1,0 +1,18 @@
+{
+    frankenphp
+    # 標準模式（非 worker）：每個 request 獨立 PHP process，確保 RLS tenant 狀態隔離
+}
+
+:80 {
+    root * /app/public
+    encode zstd br gzip
+
+    # Laravel health check endpoint
+    handle /up {
+        php_server
+    }
+
+    php_server {
+        resolve_root_symlink
+    }
+}

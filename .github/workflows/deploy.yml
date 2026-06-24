@@ -1,0 +1,138 @@
+name: Build & Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository_owner }}/ai-chat
+
+jobs:
+  test:
+    name: Run Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_DB: ai_chat_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: secret
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 3s --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP 8.5
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          extensions: pdo_pgsql, redis, pcntl, zip, intl, bcmath
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Run tests
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ai_chat_test
+          DB_USERNAME: postgres
+          DB_PASSWORD: secret
+          DB_OWNER_HOST: 127.0.0.1
+          DB_OWNER_PORT: 5432
+          DB_OWNER_DATABASE: ai_chat_test
+          DB_OWNER_USERNAME: postgres
+          DB_OWNER_PASSWORD: secret
+          REDIS_HOST: 127.0.0.1
+          REDIS_PORT: 6379
+          OPENAI_API_KEY: test-key
+        run: php artisan test --parallel
+
+  build-push:
+    name: Build & Push Image
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.meta.outputs.version }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Docker meta
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=sha,prefix=sha-,format=short
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: docker/production/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy to Linode
+    needs: build-push
+    runs-on: self-hosted   # Linode VM 上的 self-hosted runner
+    environment: production
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy
+        env:
+          IMAGE_TAG: ${{ needs.build-push.outputs.image_tag }}
+          DOCKER_IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+        run: |
+          set -e
+
+          # 切換到 deploy 目錄
+          cd ~/ai-chat
+
+          # 更新 compose 設定
+          cp docker/production/docker-compose.yml docker-compose.yml
+
+          # 拉取最新 image
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io \
+            -u ${{ github.actor }} --password-stdin
+
+          DOCKER_IMAGE=${DOCKER_IMAGE} IMAGE_TAG=${IMAGE_TAG} docker compose pull app queue
+
+          # 滾動重啟（零停機）
+          DOCKER_IMAGE=${DOCKER_IMAGE} IMAGE_TAG=${IMAGE_TAG} \
+            docker compose up -d --no-deps --remove-orphans app queue
+
+          # 等候健康檢查通過
+          docker compose exec app php artisan about --only=Environment
+
+          echo "✅ 部署完成 image=${IMAGE_TAG}"

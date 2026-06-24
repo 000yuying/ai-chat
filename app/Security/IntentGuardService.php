@@ -34,6 +34,13 @@ class IntentGuardService
 
         $data = $response->json();
 
+        // OpenAI content_filter finish_reason → treat as out-of-scope (safe default)
+        $finishReason = $data['choices'][0]['finish_reason'] ?? null;
+        if ($finishReason === 'content_filter') {
+            Log::info('intent_guard.content_filter', ['project_id' => $this->project->id]);
+            return false;
+        }
+
         if (! isset($data['choices'][0]['message']['content'])) {
             throw ChatException::upstreamFailed();
         }

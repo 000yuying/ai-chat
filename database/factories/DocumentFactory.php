@@ -17,7 +17,7 @@ class DocumentFactory extends Factory
     {
         return [
             'title'             => $this->faker->sentence(3),
-            'source'            => null,
+            'source'            => $this->faker->url(),
             'metadata'          => [],
             'embedding_status'  => EmbeddingStatus::Pending,
         ];
