@@ -43,3 +43,5 @@
 | [2026-06-23](./2026-06-23-pii-output-sanitization-impl.md) | PII Masking + Output Sanitizer + jailbreak 防禦 + ProjectSeeder + SecurityQaTest | Claude |
 | [2026-06-24](./2026-06-24-code-review-fixes.md) | Code Review 全面修正（Rate Limiting、RLS保障、UUID驗證、Redline多字詞組等，138/138 pass）| Claude |
 | [2026-06-24](./2026-06-24-local-onboarding-seed-qa.md) | 本機啟動修正（compose owner bootstrap）、DocumentSeeder、QA 重跑+進階越獄章節、CrisisResponseService、PII 問句誤拒雙層修法（145/145 pass）| Claude |
+| [2026-12-05](./2026-12-05-secrets-audit.md) | 機密／金鑰檢查（工作目錄與 127 個 Git 提交），確認本機環境金鑰、預設 DB 密碼與 Docker 夾帶風險 | Codex |
+| [2026-12-05](./2026-12-05-readme-rewrite.md) | README 白話改寫，補齊 PM／工程師／QA 閱讀入口、啟動步驟與驗證方式 | Codex |

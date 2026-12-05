@@ -26,6 +26,7 @@
 3. **IntentGuard mock 解耦**：`SecurityQaTest` 目前用 system prompt 字串識別 IntentGuard，引入 `IntentGuardService` interface 可徹底解耦。
 4. **IntentResult Enum**：區分 `OutOfScope` vs `Blocked`（content_filter），讓 ChatService 可做差異化日誌。
 5. **API 認證**：目前所有路由僅憑 project UUID 即可存取，可引入 Sanctum 或自定義 `X-API-Key` header。
+6. **部署機密隔離**（[2026-12-05 掃描紀錄](./progress/2026-12-05-secrets-audit.md)）：補上 `.dockerignore`（目前 Dockerfile 的 `COPY . .` 可能夾帶本機 `.env`）、替換環境預設 DB 密碼、將 `.env` 權限由 `0644` 收緊。掃描本機 127 個 Git 提交未發現真實 API Key／私鑰；本機 `.env` 已填入金鑰且受 Git 忽略。
 
 ## ⚠️ 已知問題與注意事項 (Notes)
 - PHP 8.5 的 `|>` 管道運算子為開發重點，整個 app/ 目錄目前尚無使用，`PiiMaskingService::mask()` 與 `ChatService::send()` 為最適合示範的切入點。
